@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 14
 
-    # CORS
+    # CORS — comma-separated list of allowed site origins (custom domain, www,
+    # the onrender URL, localhost).
     frontend_origin: str = "http://localhost:3000"
 
     # Public base URL of this API (used to build absolute image URLs).
@@ -67,6 +68,10 @@ class Settings(BaseSettings):
     # WhatsApp via Meta Cloud API
     whatsapp_token: str = ""
     whatsapp_phone_number_id: str = ""
+
+    @property
+    def frontend_origins(self) -> list[str]:
+        return [o.strip() for o in self.frontend_origin.split(",") if o.strip()]
 
     @property
     def razorpay_enabled(self) -> bool:
