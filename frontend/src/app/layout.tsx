@@ -6,6 +6,7 @@ import { CartProvider } from "@/lib/cart-context";
 import { ConfigProvider } from "@/lib/config-context";
 import Header from "@/components/Header";
 import BottomNav from "@/components/BottomNav";
+import Footer from "@/components/Footer";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -37,7 +38,10 @@ export default function RootLayout({
             <CartProvider>
               <Header />
               {/* Bottom padding keeps content clear of the mobile bottom nav. */}
-              <main className="pb-24 md:pb-0">{children}</main>
+              <main className="pb-24 md:pb-0">
+                {children}
+                <Footer />
+              </main>
               <BottomNav />
             </CartProvider>
           </AuthProvider>
