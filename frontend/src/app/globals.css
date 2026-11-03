@@ -18,8 +18,8 @@
   --color-good: #4b7157;
   --color-danger: #a3492f;
 
-  --font-display: var(--font-fraunces), Georgia, serif;
-  --font-body: var(--font-work-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-body: "Work Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   --radius-card: 12px;
 }

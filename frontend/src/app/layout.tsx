@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { Fraunces, Work_Sans } from "next/font/google";
+// Self-hosted fonts (shipped in the bundle) — no Google Fonts fetch at build
+// time, so production builds never depend on fonts.googleapis.com being
+// reachable. The family names map to CSS vars in globals.css.
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/fraunces/wght-italic.css"; // true italic for the hero <em>
+import "@fontsource-variable/work-sans";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 import { CartProvider } from "@/lib/cart-context";
@@ -7,19 +12,6 @@ import { ConfigProvider } from "@/lib/config-context";
 import Header from "@/components/Header";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
-
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-fraunces",
-  weight: ["300", "400", "500", "600"],
-  style: ["normal", "italic"],
-});
-
-const workSans = Work_Sans({
-  subsets: ["latin"],
-  variable: "--font-work-sans",
-  weight: ["400", "500", "600"],
-});
 
 export const metadata: Metadata = {
   title: "Garg Jewellers · 925 Sterling Silver, Jhansi",
@@ -31,7 +23,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${workSans.variable}`}>
+    <html lang="en">
       <body className="min-h-dvh bg-bg text-ink antialiased">
         <ConfigProvider>
           <AuthProvider>
