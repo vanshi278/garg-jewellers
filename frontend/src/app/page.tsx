@@ -2,7 +2,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import MetalPrices from "@/components/MetalPrices";
-import { TryOnIcon } from "@/components/icons";
+// import { TryOnIcon } from "@/components/icons"; // Try-On temporarily disabled — needs refining.
 import type { Category, ProductList } from "@/lib/types";
 
 export default async function HomePage() {
@@ -42,6 +42,7 @@ export default async function HomePage() {
               >
                 Shop the collection
               </Link>
+              {/* Try-On temporarily disabled — needs refining; re-enable once basic features are live.
               <Link
                 href="/tryon"
                 className="flex items-center gap-2 rounded-full border border-line bg-surface px-5 py-3 text-sm font-medium text-brand-deep transition hover:border-brand"
@@ -49,6 +50,7 @@ export default async function HomePage() {
                 <TryOnIcon className="h-4 w-4" />
                 Try it on
               </Link>
+              */}
             </div>
           </div>
 

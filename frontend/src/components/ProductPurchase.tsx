@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import { formatPrice } from "@/lib/format";
-import { TryOnIcon } from "@/components/icons";
+// import { TryOnIcon } from "@/components/icons"; // Try-On temporarily disabled — needs refining.
 import type { ProductDetail, Variant } from "@/lib/types";
 
 export default function ProductPurchase({ product }: { product: ProductDetail }) {
@@ -102,6 +102,7 @@ export default function ProductPurchase({ product }: { product: ProductDetail })
             {busy === "buy" ? "…" : "Buy now"}
           </button>
         </div>
+        {/* Try-On temporarily disabled — needs refining; re-enable once basic features are live.
         <Link
           href={`/tryon?product=${product.slug}`}
           className="flex items-center justify-center gap-2 rounded-full border border-line bg-surface px-6 py-3 text-sm font-medium text-ink transition hover:border-brand"
@@ -109,6 +110,7 @@ export default function ProductPurchase({ product }: { product: ProductDetail })
           <TryOnIcon className="h-4 w-4 text-brand" />
           Try this on
         </Link>
+        */}
       </div>
 
       {!canBuy && (

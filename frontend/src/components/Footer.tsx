@@ -105,9 +105,11 @@ export default function Footer() {
             <Link href="/categories" className="transition hover:text-brand-deep">
               Shop
             </Link>
+            {/* Try-On temporarily disabled — needs refining; re-enable once basic features are live.
             <Link href="/tryon" className="transition hover:text-brand-deep">
               Try-On
             </Link>
+            */}
             <Link href="/contact" className="transition hover:text-brand-deep">
               Contact
             </Link>

@@ -8,7 +8,7 @@ import {
   ChatIcon,
   GridIcon,
   HomeIcon,
-  TryOnIcon,
+  // TryOnIcon, // Try-On temporarily disabled — needs refining; re-enable with the feature.
 } from "./icons";
 
 const items = [
@@ -19,7 +19,7 @@ const items = [
     Icon: GridIcon,
     match: (p: string) => p.startsWith("/categories") || p.startsWith("/category"),
   },
-  null, // centre slot for Try-On
+  // null, // centre slot for Try-On — temporarily disabled (feature needs refining)
   {
     href: "/cart",
     label: "Cart",
@@ -47,9 +47,9 @@ export default function BottomNav() {
       aria-label="Primary"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-5 items-end px-2 pt-2 pb-2">
-        {items.map((item, i) => {
-          // Centre raised Try-On button.
+      <ul className="mx-auto grid max-w-lg grid-cols-4 items-end px-2 pt-2 pb-2">
+        {items.map((item) => {
+          /* Try-On centre button temporarily disabled — needs refining; re-enable with the `null` slot above.
           if (item === null) {
             const active = pathname.startsWith("/tryon");
             return (
@@ -73,6 +73,7 @@ export default function BottomNav() {
               </li>
             );
           }
+          */
           const active = item.match(pathname);
           const isCart = item.href === "/cart";
           return (
