@@ -3,6 +3,8 @@ import { api } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import MetalPrices from "@/components/MetalPrices";
 import TrustBadges from "@/components/TrustBadges";
+import { categoryIcon, tintFor, GemIcon, RingIcon } from "@/components/jewelryIcons";
+import { ShieldCheckIcon, MapPinIcon } from "@/components/icons";
 // import { TryOnIcon } from "@/components/icons"; // Try-On temporarily disabled — needs refining.
 import type { Category, ProductList } from "@/lib/types";
 
@@ -26,7 +28,7 @@ export default async function HomePage() {
           }}
         />
         <div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-14 md:grid-cols-2 md:items-center md:px-6 md:py-20">
-          <div>
+          <div className="animate-[rise_0.6s_ease-out_both]">
             <p className="eyebrow gold-foil">Garg Jewellers · Jhansi</p>
             <h1 className="mt-3 font-display text-4xl leading-[1.05] tracking-tight text-ink md:text-[3.3rem]">
               Everyday silver,{" "}
@@ -108,58 +110,169 @@ export default async function HomePage() {
 
       {/* Category rail */}
       <section className="mx-auto max-w-6xl px-4 py-10 md:px-6">
-        <div className="mb-4 flex items-end justify-between">
-          <h2 className="font-display text-2xl text-ink">Shop by category</h2>
+        <div className="mb-5 flex items-end justify-between">
+          <div>
+            <p className="eyebrow gold-foil">Find your piece</p>
+            <h2 className="mt-1 font-display text-2xl text-ink md:text-3xl">
+              Shop by category
+            </h2>
+          </div>
           <Link
             href="/categories"
-            className="text-sm text-brand-deep hover:underline"
+            className="whitespace-nowrap text-sm font-medium text-brand-deep transition hover:text-gold-deep"
           >
-            View all
+            View all →
           </Link>
         </div>
         <div className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto px-4 pb-2 md:mx-0 md:gap-7 md:px-0">
-          {categories.map((c) => (
-            <Link
-              key={c.id}
-              href={`/category/${c.slug}`}
-              className="group flex min-w-24 flex-shrink-0 flex-col items-center gap-3 md:min-w-28"
-            >
-              <span
-                className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-line shadow-sm ring-0 ring-brand/20 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-md group-hover:ring-4 md:h-28 md:w-28"
-                style={{
-                  background:
-                    "radial-gradient(circle at 50% 35%, #ffffff, var(--color-surface-alt))",
-                }}
+          {categories.map((c, i) => {
+            const Icon = categoryIcon(c.name);
+            const tint = tintFor(i);
+            return (
+              <Link
+                key={c.id}
+                href={`/category/${c.slug}`}
+                className="group flex min-w-24 flex-shrink-0 flex-col items-center gap-3 md:min-w-28"
               >
-                {c.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={c.image_url}
-                    alt={c.name}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="font-display text-3xl text-brand-deep/70 transition group-hover:text-brand-deep">
-                    {c.name.trim().charAt(0).toUpperCase()}
-                  </span>
-                )}
-              </span>
-              <span className="text-center font-display text-sm text-ink md:text-[0.95rem]">
-                {c.name}
-              </span>
-            </Link>
-          ))}
+                <span
+                  className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full shadow-[var(--shadow-soft)] ring-1 ring-black/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-lift)] md:h-28 md:w-28"
+                  style={{
+                    background: `radial-gradient(circle at 50% 30%, ${tint.from}, ${tint.to})`,
+                  }}
+                >
+                  {c.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={c.image_url}
+                      alt={c.name}
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <Icon
+                      className="h-11 w-11 transition duration-300 group-hover:scale-110 md:h-12 md:w-12"
+                      style={{ color: tint.ink }}
+                    />
+                  )}
+                </span>
+                <span className="text-center font-display text-sm text-ink md:text-[0.95rem]">
+                  {c.name}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* The Garg promise — craftsmanship band */}
+      <section className="border-y border-line bg-surface-alt/50">
+        <div className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-14">
+          <div className="gold-divider mb-2 text-[0.7rem]">✦</div>
+          <h2 className="text-center font-display text-2xl text-ink md:text-3xl">
+            The Garg promise
+          </h2>
+          <div className="mt-8 grid gap-6 md:grid-cols-3">
+            {[
+              {
+                Icon: ShieldCheckIcon,
+                title: "Hallmarked 925",
+                body: "Genuine sterling silver — bright rhodium-white, never plated brass.",
+              },
+              {
+                Icon: GemIcon,
+                title: "Handpicked in Jhansi",
+                body: "Every design chosen at our showroom for finish, weight and feel.",
+              },
+              {
+                Icon: MapPinIcon,
+                title: "See it in person",
+                body: "Visit us in Jhansi to try pieces on before you decide.",
+              },
+            ].map(({ Icon, title, body }) => (
+              <div
+                key={title}
+                className="flex flex-col items-center gap-3 rounded-[--radius-card] border border-line bg-surface px-6 py-8 text-center shadow-[var(--shadow-soft)]"
+              >
+                <span
+                  className="flex h-14 w-14 items-center justify-center rounded-full"
+                  style={{
+                    background:
+                      "radial-gradient(circle at 50% 30%, #fbeecb, #f4dca0)",
+                    color: "var(--color-gold-deep)",
+                  }}
+                >
+                  <Icon className="h-7 w-7" />
+                </span>
+                <h3 className="font-display text-lg text-ink">{title}</h3>
+                <p className="text-sm leading-relaxed text-ink-soft">{body}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* Featured products */}
-      <section className="mx-auto max-w-6xl px-4 pb-16 md:px-6">
-        <h2 className="mb-4 font-display text-2xl text-ink">New in</h2>
+      <section className="mx-auto max-w-6xl px-4 py-14 md:px-6">
+        <div className="mb-5 flex items-end justify-between">
+          <div>
+            <p className="eyebrow gold-foil">Just arrived</p>
+            <h2 className="mt-1 font-display text-2xl text-ink md:text-3xl">
+              New in
+            </h2>
+          </div>
+          <Link
+            href="/categories"
+            className="whitespace-nowrap text-sm font-medium text-brand-deep transition hover:text-gold-deep"
+          >
+            View all →
+          </Link>
+        </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
           {products.items.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
+        </div>
+      </section>
+
+      {/* Visit-the-showroom CTA band */}
+      <section className="px-4 pb-16 md:px-6">
+        <div
+          className="relative mx-auto max-w-6xl overflow-hidden rounded-2xl px-6 py-14 text-center shadow-[var(--shadow-lift)] md:px-10 md:py-20"
+          style={{
+            background:
+              "linear-gradient(135deg, var(--color-brand-deep), var(--color-plum) 70%, var(--color-brand-deep))",
+          }}
+        >
+          <RingIcon
+            aria-hidden
+            className="pointer-events-none absolute -left-6 -top-6 h-40 w-40 text-gold-soft/10"
+          />
+          <GemIcon
+            aria-hidden
+            className="pointer-events-none absolute -bottom-8 -right-6 h-44 w-44 text-gold-soft/10"
+          />
+          <p className="eyebrow gold-foil relative">Garg Jewellers · Jhansi</p>
+          <h2 className="relative mx-auto mt-2 max-w-xl font-display text-3xl text-surface md:text-4xl">
+            Timeless silver, crafted close to home.
+          </h2>
+          <p className="relative mx-auto mt-3 max-w-md text-surface/80">
+            Browse the collection online, or visit our Jhansi showroom to see
+            every piece shine in person.
+          </p>
+          <div className="relative mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/categories"
+              className="rounded-full bg-surface px-6 py-3 text-sm font-semibold text-brand-deep shadow-sm transition hover:brightness-95"
+            >
+              Browse the collection
+            </Link>
+            <Link
+              href="/contact"
+              className="rounded-full border border-gold-soft/60 px-6 py-3 text-sm font-medium text-gold-soft transition hover:bg-white/5"
+            >
+              Contact us
+            </Link>
+          </div>
         </div>
       </section>
     </div>

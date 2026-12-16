@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatPrice } from "@/lib/format";
 import { HeartIcon } from "./icons";
+import { categoryIcon } from "./jewelryIcons";
 import type { ProductCard as ProductCardType } from "@/lib/types";
 
 const WISHLIST_KEY = "garg_wishlist";
@@ -17,8 +18,13 @@ function readWishlist(): string[] {
 }
 
 export default function ProductCard({ product }: { product: ProductCardType }) {
-  const image = product.images[0];
-  const hoverImage = product.images[1];
+  // Treat seeded placehold.co stand-ins as "no photo" → show a branded card.
+  const realImages = product.images.filter(
+    (u) => u && !u.includes("placehold.co"),
+  );
+  const image = realImages[0];
+  const hoverImage = realImages[1];
+  const PlaceIcon = categoryIcon(product.name);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -72,8 +78,17 @@ export default function ProductCard({ product }: { product: ProductCardType }) {
               )}
             </>
           ) : (
-            <div className="flex h-full items-center justify-center text-silver">
-              925 Silver
+            <div
+              className="flex h-full w-full flex-col items-center justify-center gap-2"
+              style={{
+                background:
+                  "radial-gradient(circle at 50% 32%, var(--color-surface), var(--color-surface-alt))",
+              }}
+            >
+              <PlaceIcon className="h-14 w-14 text-brand-deep/30 transition duration-500 group-hover:scale-105 group-hover:text-brand-deep/45" />
+              <span className="eyebrow text-[0.55rem] text-silver">
+                925 Silver
+              </span>
             </div>
           )}
           {!product.in_stock && (
