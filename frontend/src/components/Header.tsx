@@ -26,17 +26,33 @@ export default function Header() {
         </Link>
 
         <nav className="hidden items-center gap-7 text-sm text-ink-soft md:flex">
-          <Link href="/categories" className="transition hover:text-brand-deep">
-            Shop
-          </Link>
-          {/* Try-On temporarily disabled — needs refining; re-enable once basic features are live.
-          <Link href="/tryon" className="transition hover:text-brand-deep">
-            Try-On
-          </Link>
-          */}
-          <Link href="/contact" className="transition hover:text-brand-deep">
-            Contact
-          </Link>
+          {[
+            { href: "/", label: "Home", active: pathname === "/" },
+            {
+              href: "/categories",
+              label: "Shop",
+              active:
+                pathname.startsWith("/categor") ||
+                pathname.startsWith("/product"),
+            },
+            {
+              href: "/contact",
+              label: "Contact",
+              active: pathname.startsWith("/contact"),
+            },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={item.active ? "page" : undefined}
+              className={`transition hover:text-brand-deep ${
+                item.active ? "font-medium text-brand-deep" : ""
+              }`}
+            >
+              {item.label}
+            </Link>
+          ))}
+          {/* Try-On temporarily disabled — needs refining; re-enable once basic features are live. */}
         </nav>
 
         <div className="flex items-center gap-1">
