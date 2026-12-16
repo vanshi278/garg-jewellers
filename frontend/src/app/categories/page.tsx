@@ -18,14 +18,35 @@ export default async function CategoriesPage() {
           <Link
             key={c.id}
             href={`/category/${c.slug}`}
-            className="group flex aspect-[5/4] flex-col justify-end overflow-hidden rounded-[--radius-card] border border-line bg-surface p-5 transition hover:border-brand hover:shadow-sm"
+            className="group relative flex aspect-[5/4] flex-col justify-end overflow-hidden rounded-[--radius-card] border border-line p-5 transition hover:border-brand hover:shadow-md"
+            style={{
+              background:
+                "radial-gradient(120% 100% at 50% 0%, var(--color-surface) 0%, var(--color-surface-alt) 100%)",
+            }}
           >
-            <span
-              className="mb-auto inline-block h-10 w-10 rounded-full bg-surface-alt transition group-hover:scale-110"
-              aria-hidden
-            />
-            <h2 className="font-display text-lg text-ink">{c.name}</h2>
-            <span className="mt-1 text-sm text-brand-deep">Explore →</span>
+            {c.image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={c.image_url}
+                alt=""
+                aria-hidden
+                className="absolute inset-0 h-full w-full object-cover opacity-90 transition duration-500 group-hover:scale-105"
+                loading="lazy"
+              />
+            ) : (
+              <span
+                aria-hidden
+                className="absolute right-4 top-3 select-none font-display text-6xl text-brand-deep/10 transition group-hover:text-brand-deep/20"
+              >
+                {c.name.trim().charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="relative">
+              <h2 className="font-display text-lg text-ink">{c.name}</h2>
+              <span className="mt-1 inline-block text-sm text-brand-deep transition group-hover:translate-x-0.5">
+                Explore →
+              </span>
+            </div>
           </Link>
         ))}
       </div>

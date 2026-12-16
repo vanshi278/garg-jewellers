@@ -3,7 +3,20 @@ import { notFound } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import ProductPurchase from "@/components/ProductPurchase";
 import ProductGallery from "@/components/ProductGallery";
+import {
+  ShieldCheckIcon,
+  TruckIcon,
+  LockIcon,
+  MapPinIcon,
+} from "@/components/icons";
 import type { ProductDetail } from "@/lib/types";
+
+const ASSURANCES = [
+  { Icon: ShieldCheckIcon, text: "Hallmarked 925 silver" },
+  { Icon: TruckIcon, text: "Free shipping over ₹2,000" },
+  { Icon: LockIcon, text: "Secure checkout" },
+  { Icon: MapPinIcon, text: "Jhansi showroom" },
+];
 
 export async function generateMetadata({
   params,
@@ -72,12 +85,15 @@ export default async function ProductPage({
           )}
 
           <ul className="mt-6 grid grid-cols-2 gap-3 text-sm text-ink-soft">
-            <li className="rounded-lg border border-line bg-surface px-4 py-3">
-              Hallmarked 925 silver
-            </li>
-            <li className="rounded-lg border border-line bg-surface px-4 py-3">
-              Free shipping over ₹2,000
-            </li>
+            {ASSURANCES.map(({ Icon, text }) => (
+              <li
+                key={text}
+                className="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3"
+              >
+                <Icon className="h-5 w-5 flex-shrink-0 text-brand-deep" />
+                <span>{text}</span>
+              </li>
+            ))}
           </ul>
         </div>
       </div>

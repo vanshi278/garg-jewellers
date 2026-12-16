@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
-import ProductCard from "@/components/ProductCard";
+import CategoryBrowser from "@/components/CategoryBrowser";
 import type { Category, ProductList } from "@/lib/types";
 
 export default async function CategoryPage({
@@ -36,13 +36,10 @@ export default async function CategoryPage({
         <span className="text-ink">{category?.name ?? slug}</span>
       </nav>
 
-      <div className="mb-6 flex items-end justify-between">
+      <div className="mb-5">
         <h1 className="font-display text-3xl text-ink">
           {category?.name ?? slug}
         </h1>
-        <span className="text-sm text-ink-soft">
-          {products.total} {products.total === 1 ? "piece" : "pieces"}
-        </span>
       </div>
 
       {products.items.length === 0 ? (
@@ -50,11 +47,7 @@ export default async function CategoryPage({
           Nothing here yet — check back soon.
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-          {products.items.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        <CategoryBrowser items={products.items} />
       )}
     </div>
   );

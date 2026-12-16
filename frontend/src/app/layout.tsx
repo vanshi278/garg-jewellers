@@ -9,6 +9,7 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 import { CartProvider } from "@/lib/cart-context";
 import { ConfigProvider } from "@/lib/config-context";
+import AnnouncementBar from "@/components/AnnouncementBar";
 import Header from "@/components/Header";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
@@ -28,6 +29,7 @@ export default function RootLayout({
         <ConfigProvider>
           <AuthProvider>
             <CartProvider>
+              <AnnouncementBar />
               <Header />
               {/* Bottom padding keeps content clear of the mobile bottom nav. */}
               <main className="pb-24 md:pb-0">
