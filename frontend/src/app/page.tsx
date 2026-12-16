@@ -19,18 +19,18 @@ export default async function HomePage() {
       {/* Hero */}
       <section className="relative overflow-hidden border-b border-line">
         <div
-          className="pointer-events-none absolute inset-0 opacity-70"
+          className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(900px 380px at 12% -10%, var(--color-surface-alt), transparent 60%)",
+              "radial-gradient(760px 420px at 8% -12%, rgba(231,198,107,0.30), transparent 60%), radial-gradient(680px 420px at 102% -5%, rgba(31,111,92,0.10), transparent 55%), linear-gradient(180deg, var(--color-surface), var(--color-bg))",
           }}
         />
         <div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-14 md:grid-cols-2 md:items-center md:px-6 md:py-20">
           <div>
-            <p className="eyebrow">Garg Jewellers · Jhansi</p>
-            <h1 className="mt-3 font-display text-4xl leading-[1.08] tracking-tight text-ink md:text-5xl">
+            <p className="eyebrow gold-foil">Garg Jewellers · Jhansi</p>
+            <h1 className="mt-3 font-display text-4xl leading-[1.05] tracking-tight text-ink md:text-[3.3rem]">
               Everyday silver,{" "}
-              <em className="text-brand-deep">quietly precious.</em>
+              <em className="gold-foil">quietly precious.</em>
             </h1>
             <p className="mt-4 max-w-md text-ink-soft">
               Hallmarked 925 sterling silver jewellery, handpicked at our Jhansi
@@ -39,13 +39,17 @@ export default async function HomePage() {
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
                 href="/categories"
-                className="rounded-full bg-brand px-6 py-3 text-sm font-medium text-surface shadow-sm transition hover:bg-brand-deep"
+                className="rounded-full px-6 py-3 text-sm font-semibold text-surface shadow-[var(--shadow-soft)] transition hover:brightness-110"
+                style={{
+                  background:
+                    "linear-gradient(135deg, var(--color-brand), var(--color-brand-deep))",
+                }}
               >
                 Shop the collection
               </Link>
               <Link
                 href="/contact"
-                className="rounded-full border border-line bg-surface px-6 py-3 text-sm font-medium text-brand-deep transition hover:border-brand"
+                className="rounded-full border border-gold/50 bg-surface px-6 py-3 text-sm font-medium text-brand-deep transition hover:border-gold hover:bg-surface-alt"
               >
                 Visit showroom
               </Link>
@@ -70,26 +74,26 @@ export default async function HomePage() {
                   "radial-gradient(120% 120% at 50% 0%, var(--color-surface) 0%, var(--color-surface-alt) 70%, #e7d8c0 100%)",
               }}
             />
-            {/* Concentric silver rings */}
-            <div className="relative flex h-60 w-60 items-center justify-center rounded-full border border-brand/20 shadow-[inset_0_1px_20px_rgba(90,59,34,0.08)]">
-              <div className="flex h-44 w-44 items-center justify-center rounded-full border border-brand/25">
+            {/* Concentric gold rings */}
+            <div className="relative flex h-60 w-60 items-center justify-center rounded-full border border-gold/30 shadow-[inset_0_1px_24px_rgba(198,151,47,0.18)]">
+              <div className="flex h-44 w-44 items-center justify-center rounded-full border border-gold/45">
                 <div
-                  className="flex h-32 w-32 flex-col items-center justify-center rounded-full border border-brand/30 text-center shadow-sm"
+                  className="flex h-32 w-32 flex-col items-center justify-center rounded-full border border-gold/60 text-center shadow-[0_10px_34px_-10px_rgba(198,151,47,0.6)]"
                   style={{
                     background:
-                      "radial-gradient(circle at 50% 35%, #ffffff, var(--color-surface-alt))",
+                      "radial-gradient(circle at 50% 35%, #fffaf0, var(--color-surface-alt))",
                   }}
                 >
-                  <span className="font-display text-4xl leading-none text-brand-deep">
+                  <span className="gold-foil font-display text-4xl leading-none">
                     925
                   </span>
-                  <span className="eyebrow mt-1 text-[0.55rem] text-silver">
+                  <span className="eyebrow mt-1 text-[0.55rem] text-gold-deep">
                     Sterling
                   </span>
                 </div>
               </div>
             </div>
-            <span className="eyebrow pointer-events-none absolute bottom-4 left-0 right-0 text-center text-silver">
+            <span className="eyebrow pointer-events-none absolute bottom-4 left-0 right-0 text-center text-gold-deep">
               Hallmarked · Jhansi
             </span>
           </div>

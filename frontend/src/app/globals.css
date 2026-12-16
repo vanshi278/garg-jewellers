@@ -18,10 +18,23 @@
   --color-good: #4b7157;
   --color-danger: #a3492f;
 
+  /* --- Vibrance layer: metallic gold + jewel tones for life & richness --- */
+  --color-gold: #c6972f;
+  --color-gold-soft: #e7c66b;
+  --color-gold-deep: #9c7520;
+  --color-jewel: #1f6f5c;        /* emerald */
+  --color-jewel-deep: #114a3d;
+  --color-rose: #b23a63;         /* berry/rose accent */
+  --color-plum: #6d2f4d;
+
   --font-display: "Fraunces Variable", Georgia, serif;
   --font-body: "Work Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --radius-card: 12px;
+  --radius-card: 14px;
+
+  /* Soft, premium shadows */
+  --shadow-soft: 0 6px 24px -10px rgba(90, 59, 34, 0.25);
+  --shadow-lift: 0 16px 40px -16px rgba(90, 59, 34, 0.35);
 }
 
 :root {
@@ -61,8 +74,71 @@ h1, h2, h3, h4 {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+/* --- Gold foil: shimmering metallic text for accents & eyebrows --- */
+.gold-foil {
+  background: linear-gradient(
+    100deg,
+    var(--color-gold-deep) 0%,
+    var(--color-gold-soft) 25%,
+    var(--color-gold) 45%,
+    #fff3cf 55%,
+    var(--color-gold) 70%,
+    var(--color-gold-deep) 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: foil-shift 6s linear infinite;
+}
+
+/* A thin decorative gold rule with a centred diamond — section dividers. */
+.gold-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: var(--color-gold);
+}
+.gold-divider::before,
+.gold-divider::after {
+  content: "";
+  height: 1px;
+  width: 3rem;
+  background: linear-gradient(90deg, transparent, var(--color-gold-soft), transparent);
+}
+
+/* Shimmer for skeleton/placeholder loading blocks. */
+.shimmer {
+  background: linear-gradient(
+    100deg,
+    var(--color-surface-alt) 30%,
+    #fbf4e6 50%,
+    var(--color-surface-alt) 70%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
 @keyframes fade {
   from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes foil-shift {
+  to { background-position: 200% center; }
+}
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+@keyframes spin-smooth {
+  to { transform: rotate(360deg); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50%      { opacity: 1;    transform: scale(1.15); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
