@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatPrice } from "@/lib/format";
 import { HeartIcon } from "./icons";
-import { categoryIcon } from "./jewelryIcons";
+import { CategoryIcon } from "./jewelryIcons";
+import { FINISH_SWATCH, optionLabel } from "@/lib/taxonomy";
 import type { ProductCard as ProductCardType } from "@/lib/types";
 
 const WISHLIST_KEY = "garg_wishlist";
@@ -24,7 +25,6 @@ export default function ProductCard({ product }: { product: ProductCardType }) {
   );
   const image = realImages[0];
   const hoverImage = realImages[1];
-  const PlaceIcon = categoryIcon(product.name);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -85,23 +85,43 @@ export default function ProductCard({ product }: { product: ProductCardType }) {
                   "radial-gradient(circle at 50% 32%, var(--color-surface), var(--color-surface-alt))",
               }}
             >
-              <PlaceIcon className="h-14 w-14 text-brand-deep/30 transition duration-500 group-hover:scale-105 group-hover:text-brand-deep/45" />
+              <CategoryIcon name={product.name} className="h-14 w-14 text-brand-deep/30 transition duration-500 group-hover:scale-105 group-hover:text-brand-deep/45" />
               <span className="eyebrow text-[0.55rem] text-silver">
                 925 Silver
               </span>
             </div>
           )}
-          {!product.in_stock && (
+          {!product.in_stock ? (
             <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-1 text-[0.65rem] font-medium uppercase tracking-wide text-surface">
               Sold out
             </span>
+          ) : (
+            product.is_bestseller && (
+              <span
+                className="absolute left-3 top-3 rounded-full px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-wide text-brand-deep shadow-sm"
+                style={{ background: "linear-gradient(135deg,#fbeecb,#e7c66b)" }}
+              >
+                ★ Bestseller
+              </span>
+            )
           )}
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3.5">
           <h3 className="font-display text-[0.95rem] font-medium leading-snug text-ink">
             {product.name}
           </h3>
-          <p className="eyebrow text-[0.6rem] text-silver">{product.metal}</p>
+          <p className="eyebrow flex items-center gap-1.5 text-[0.6rem] text-silver">
+            {product.finish && product.finish !== "silver" && (
+              <span
+                className="h-2.5 w-2.5 rounded-full border border-black/10"
+                style={{ background: FINISH_SWATCH[product.finish] }}
+                title={optionLabel("finish", product.finish)}
+              />
+            )}
+            {product.finish && product.finish !== "silver"
+              ? `${optionLabel("finish", product.finish)} · 925 Silver`
+              : product.metal}
+          </p>
           <div className="mt-auto flex items-baseline gap-1.5 pt-2">
             <span className="text-[0.7rem] text-ink-soft">from</span>
             <span className="font-medium text-brand-deep">

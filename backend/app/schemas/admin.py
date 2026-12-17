@@ -4,9 +4,32 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.order import OrderStatus
+from app.taxonomy import MULTI_FACETS, clean_finish, clean_multi
+
+
+class _FacetFields(BaseModel):
+    """Filter facets shared by create + update. None means 'not provided'
+    (matters for PATCH, which only applies fields that were sent)."""
+    finish: str | None = None
+    audience: list[str] | None = None
+    occasions: list[str] | None = None
+    styles: list[str] | None = None
+    stones: list[str] | None = None
+    gift_for: list[str] | None = None
+    is_bestseller: bool | None = None
+
+    @field_validator("finish")
+    @classmethod
+    def _finish(cls, v):
+        return clean_finish(v)
+
+    @field_validator(*MULTI_FACETS.keys())
+    @classmethod
+    def _multi(cls, v, info):
+        return None if v is None else clean_multi(info.field_name, v)
 
 
 # ---- Categories ----
@@ -34,7 +57,7 @@ class VariantUpdate(BaseModel):
 
 
 # ---- Products ----
-class ProductCreate(BaseModel):
+class ProductCreate(_FacetFields):
     category_id: int
     name: str = Field(min_length=1, max_length=200)
     slug: str = Field(min_length=1, max_length=220)
@@ -45,7 +68,7 @@ class ProductCreate(BaseModel):
     variants: list[VariantCreate] = []
 
 
-class ProductUpdate(BaseModel):
+class ProductUpdate(_FacetFields):
     name: str | None = None
     description: str | None = None
     category_id: int | None = None

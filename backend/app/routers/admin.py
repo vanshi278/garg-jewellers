@@ -25,6 +25,7 @@ from app.schemas.admin import (
 )
 from app.schemas.catalogue import CategoryOut, ProductDetail, VariantOut
 from app.schemas.contact import ContactOut
+from app.taxonomy import MULTI_FACETS
 
 # Every route here requires an authenticated owner.
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_owner)])
@@ -111,6 +112,14 @@ def create_product(body: ProductCreate, db: Session = Depends(get_db)):
         images=body.images,
         base_price=body.base_price,
         tryon_size_mm=body.tryon_size_mm,
+        # Facets: silver is the natural default finish for a 925 store.
+        finish=body.finish or "silver",
+        audience=body.audience or [],
+        occasions=body.occasions or [],
+        styles=body.styles or [],
+        stones=body.stones or [],
+        gift_for=body.gift_for or [],
+        is_bestseller=bool(body.is_bestseller),
         variants=[ProductVariant(**v.model_dump()) for v in body.variants],
     )
     db.add(product)
@@ -129,6 +138,10 @@ def update_product(product_id: int, body: ProductUpdate, db: Session = Depends(g
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
     for field, value in body.model_dump(exclude_unset=True).items():
+        if field in MULTI_FACETS and value is None:
+            value = []  # an explicit null clears the tags
+        elif field == "is_bestseller" and value is None:
+            continue
         setattr(product, field, value)
     db.commit()
     return db.scalar(

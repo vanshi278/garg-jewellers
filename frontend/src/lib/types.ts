@@ -27,9 +27,20 @@ export interface ProductCard {
   images: string[];
   in_stock: boolean;
   tryon_size_mm: string | null;
+  finish: string | null;
+  is_bestseller: boolean;
 }
 
-export interface ProductDetail extends ProductCard {
+/** Multi-valued filter facets (keys from lib/taxonomy.ts). */
+export interface ProductFacets {
+  audience: string[];
+  occasions: string[];
+  styles: string[];
+  stones: string[];
+  gift_for: string[];
+}
+
+export interface ProductDetail extends ProductCard, ProductFacets {
   description: string | null;
   category: Category;
   variants: Variant[];
@@ -40,6 +51,8 @@ export interface ProductList {
   total: number;
   page: number;
   page_size: number;
+  /** facet -> option key -> count (within the current category/search scope). */
+  facets?: Record<string, Record<string, number>>;
 }
 
 export interface CartLine {

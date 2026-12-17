@@ -10,6 +10,13 @@ import {
   MapPinIcon,
 } from "@/components/icons";
 import type { ProductDetail } from "@/lib/types";
+import {
+  FACET_BY_KEY,
+  FINISH_SWATCH,
+  optionLabel,
+  shopHref,
+  type FacetKey,
+} from "@/lib/taxonomy";
 
 const ASSURANCES = [
   { Icon: ShieldCheckIcon, text: "Hallmarked 925 silver" },
@@ -84,6 +91,8 @@ export default async function ProductPage({
             </div>
           )}
 
+          <ProductAttributes product={product} />
+
           <ul className="mt-6 grid grid-cols-2 gap-3 text-sm text-ink-soft">
             {ASSURANCES.map(({ Icon, text }) => (
               <li
@@ -98,5 +107,42 @@ export default async function ProductPage({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Finish / Shop for / Occasion / Style / Stone rows; each value links to its collection. */
+function ProductAttributes({ product }: { product: ProductDetail }) {
+  // `?? []`: tolerate an older API without facet fields (e.g. mid-deploy).
+  const rows: { facet: FacetKey; keys: string[] }[] = [
+    { facet: "finish", keys: product.finish ? [product.finish] : [] },
+    { facet: "audience", keys: product.audience ?? [] },
+    { facet: "occasions", keys: product.occasions ?? [] },
+    { facet: "styles", keys: product.styles ?? [] },
+    { facet: "stones", keys: product.stones ?? [] },
+  ].filter((r) => r.keys.length > 0) as { facet: FacetKey; keys: string[] }[];
+
+  if (rows.length === 0) return null;
+  return (
+    <dl className="mt-6 grid gap-3 border-t border-line pt-6 text-sm">
+      {rows.map(({ facet, keys }) => (
+        <div key={facet} className="grid grid-cols-[6.5rem_1fr] items-start gap-3">
+          <dt className="pt-1 text-ink-soft">{FACET_BY_KEY[facet].label}</dt>
+          <dd className="flex flex-wrap gap-1.5">
+            {keys.map((k) => (
+              <Link
+                key={k}
+                href={shopHref({ [facet]: k })}
+                className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-ink transition hover:border-gold hover:text-brand-deep"
+              >
+                {facet === "finish" && (
+                  <span className="h-3 w-3 rounded-full border border-black/10" style={{ background: FINISH_SWATCH[k] }} />
+                )}
+                {optionLabel(facet, k)}
+              </Link>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -17,7 +17,8 @@ const items = [
     href: "/categories",
     label: "Shop",
     Icon: GridIcon,
-    match: (p: string) => p.startsWith("/categories") || p.startsWith("/category"),
+    match: (p: string) =>
+      p.startsWith("/categor") || p.startsWith("/shop") || p.startsWith("/gifts") || p.startsWith("/product"),
   },
   // null, // centre slot for Try-On — temporarily disabled (feature needs refining)
   {

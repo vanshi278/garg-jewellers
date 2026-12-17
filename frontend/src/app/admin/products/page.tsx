@@ -6,6 +6,8 @@ import { useAuth } from "@/lib/auth-context";
 import { formatPrice } from "@/lib/format";
 import CameraCapture from "@/components/CameraCapture";
 import AiPhotoshoot from "@/components/admin/AiPhotoshoot";
+import FacetPicker, { EMPTY_FACETS, type FacetValues } from "@/components/admin/FacetPicker";
+import { FINISH_SWATCH, optionLabel } from "@/lib/taxonomy";
 import type {
   Category,
   ProductCard,
@@ -73,8 +75,22 @@ export default function AdminProducts() {
                   )}
                 </span>
                 <span>
-                  <span className="block text-sm text-[#f2e8da]">{p.name}</span>
-                  <span className="block text-xs text-[#a98d68]">
+                  <span className="block text-sm text-[#f2e8da]">
+                    {p.name}
+                    {p.is_bestseller && (
+                      <span className="ml-2 text-[0.6rem] uppercase tracking-wide text-[#d9a968]">
+                        ★ Bestseller
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs text-[#a98d68]">
+                    {p.finish && (
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-full"
+                        style={{ background: FINISH_SWATCH[p.finish] }}
+                        title={optionLabel("finish", p.finish)}
+                      />
+                    )}
                     from {formatPrice(p.base_price)} ·{" "}
                     {p.in_stock ? "in stock" : "sold out"}
                   </span>
@@ -106,6 +122,7 @@ function VariantEditor({ slug, token }: { slug: string; token: string | null }) 
   return (
     <div className="border-t border-[#3a2b1e] px-4 py-3">
       <ImageManager detail={detail} token={token} onChange={setDetail} />
+      <AttributesEditor key={detail.id} detail={detail} token={token} onChange={setDetail} />
       <DescriptionEditor detail={detail} token={token} onChange={setDetail} />
       <AiPhotoshoot productId={detail.id} token={token} onApproved={reload} />
       <table className="mt-4 w-full text-sm">
@@ -274,6 +291,97 @@ function ImageManager({
   );
 }
 
+function facetsOf(d: ProductDetail): FacetValues {
+  return {
+    finish: d.finish ?? "silver",
+    audience: d.audience ?? [],
+    occasions: d.occasions ?? [],
+    styles: d.styles ?? [],
+    stones: d.stones ?? [],
+    gift_for: d.gift_for ?? [],
+    is_bestseller: Boolean(d.is_bestseller),
+  };
+}
+
+function sameFacets(a: FacetValues, b: FacetValues): boolean {
+  const norm = (v: FacetValues) =>
+    JSON.stringify({
+      ...v,
+      audience: [...v.audience].sort(),
+      occasions: [...v.occasions].sort(),
+      styles: [...v.styles].sort(),
+      stones: [...v.stones].sort(),
+      gift_for: [...v.gift_for].sort(),
+    });
+  return norm(a) === norm(b);
+}
+
+/** Tag an existing product with finish / audience / occasion / style / stone / gift-for. */
+function AttributesEditor({
+  detail,
+  token,
+  onChange,
+}: {
+  detail: ProductDetail;
+  token: string | null;
+  onChange: (d: ProductDetail) => void;
+}) {
+  const [values, setValues] = useState<FacetValues>(() => facetsOf(detail));
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = !sameFacets(values, facetsOf(detail));
+  const untagged = !detail.audience?.length && !detail.occasions?.length;
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api<ProductDetail>(`/api/admin/products/${detail.id}`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify(values),
+      });
+      onChange(updated);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-lg border border-[#3a2b1e] bg-[#1b130d] p-3">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="text-[0.7rem] uppercase tracking-wide text-[#d9a968]">
+          Attributes &amp; filters
+        </p>
+        {untagged && (
+          <span className="rounded-full bg-[#4a2a1a] px-2 py-0.5 text-[0.6rem] text-[#f0b98f]">
+            Not tagged yet — won&apos;t appear under Women / Men / Occasion filters
+          </span>
+        )}
+      </div>
+      <FacetPicker value={values} onChange={setValues} />
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          onClick={save}
+          disabled={!dirty || busy}
+          className="rounded-full bg-[#8a5a34] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#a06a3e] disabled:opacity-40"
+        >
+          {saved ? "Saved ✓" : busy ? "Saving…" : "Save attributes"}
+        </button>
+        {dirty && !busy && (
+          <span className="text-[0.65rem] text-[#a98d68]">Unsaved changes</span>
+        )}
+        {error && <span className="text-xs text-[#e29b84]">{error}</span>}
+      </div>
+    </div>
+  );
+}
+
 function DescriptionEditor({
   detail,
   token,
@@ -435,6 +543,7 @@ function NewProductForm({
     v_price: "",
     v_stock: "1",
   });
+  const [facets, setFacets] = useState<FacetValues>(EMPTY_FACETS);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -465,6 +574,7 @@ function NewProductForm({
           images: [],
           base_price: parseFloat(f.base_price || f.v_price),
           tryon_size_mm: f.tryon_size_mm ? parseFloat(f.tryon_size_mm) : null,
+          ...facets,
           variants: [
             {
               label: f.v_label,
@@ -510,6 +620,12 @@ function NewProductForm({
         <input className={input} type="number" placeholder="Try-on size (mm)" value={f.tryon_size_mm} onChange={(e) => set("tryon_size_mm", e.target.value)} />
       </div>
       <textarea className={`${input} mt-3 w-full`} placeholder="Description" rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} />
+      <p className="mt-4 mb-2 text-[0.7rem] uppercase tracking-wide text-[#d9a968]">
+        Attributes &amp; filters
+      </p>
+      <div className="rounded-lg border border-[#3a2b1e] bg-[#1b130d] p-3">
+        <FacetPicker value={facets} onChange={setFacets} />
+      </div>
       <p className="mt-4 mb-2 text-[0.65rem] uppercase tracking-wide text-[#a98d68]">First variant</p>
       <div className="grid gap-3 md:grid-cols-4">
         <input className={input} placeholder="Label (e.g. Size 12)" value={f.v_label} onChange={(e) => set("v_label", e.target.value)} required />

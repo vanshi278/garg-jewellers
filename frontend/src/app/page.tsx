@@ -4,16 +4,23 @@ import ProductCard from "@/components/ProductCard";
 import MetalPrices from "@/components/MetalPrices";
 import TrustBadges from "@/components/TrustBadges";
 import { categoryIcon, tintFor, GemIcon, RingIcon } from "@/components/jewelryIcons";
-import { ShieldCheckIcon, MapPinIcon } from "@/components/icons";
+import { GiftIcon, ShieldCheckIcon, MapPinIcon } from "@/components/icons";
+import {
+  FinishSwatches,
+  OccasionCards,
+  SectionHead,
+  ShopForTiles,
+} from "@/components/shop/Discover";
+import { shopHref } from "@/lib/taxonomy";
 // import { TryOnIcon } from "@/components/icons"; // Try-On temporarily disabled — needs refining.
 import type { Category, ProductList } from "@/lib/types";
 
 export default async function HomePage() {
-  const [categories, products] = await Promise.all([
+  const empty = { items: [], total: 0, page: 1, page_size: 8 } as ProductList;
+  const [categories, products, bestsellers] = await Promise.all([
     api<Category[]>("/api/categories").catch(() => [] as Category[]),
-    api<ProductList>("/api/products?page_size=8").catch(
-      () => ({ items: [], total: 0, page: 1, page_size: 8 }) as ProductList,
-    ),
+    api<ProductList>("/api/products?sort=newest&page_size=8").catch(() => empty),
+    api<ProductList>("/api/products?bestseller=true&page_size=4").catch(() => empty),
   ]);
 
   return (
@@ -164,6 +171,12 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* Shop for Women / Men / Girls / Kids */}
+      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+        <SectionHead eyebrow="Made for" title="Shop for" href="/shop" linkLabel="Shop all" />
+        <ShopForTiles />
+      </section>
+
       {/* The Garg promise — craftsmanship band */}
       <section className="border-y border-line bg-surface-alt/50">
         <div className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-14">
@@ -221,7 +234,7 @@ export default async function HomePage() {
             </h2>
           </div>
           <Link
-            href="/categories"
+            href="/shop?sort=newest"
             className="whitespace-nowrap text-sm font-medium text-brand-deep transition hover:text-gold-deep"
           >
             View all →
@@ -231,6 +244,65 @@ export default async function HomePage() {
           {products.items.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
+        </div>
+      </section>
+
+      {/* Shop by finish */}
+      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+        <SectionHead eyebrow="Colour & tone" title="Shop by finish" />
+        <FinishSwatches />
+      </section>
+
+      {/* Bestsellers (only once the owner has marked some) */}
+      {bestsellers.items.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+          <SectionHead eyebrow="Most loved" title="Bestsellers" href="/shop?bestseller=1" />
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+            {bestsellers.items.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Shop by occasion */}
+      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+        <SectionHead eyebrow="Dress the moment" title="Shop by occasion" />
+        <OccasionCards />
+      </section>
+
+      {/* Gift store band */}
+      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+        <div className="grid gap-4 md:grid-cols-[1.1fr_1fr]">
+          <Link
+            href="/gifts"
+            className="group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-[--radius-card] p-6 text-surface shadow-[var(--shadow-lift)] md:p-8"
+            style={{ background: "linear-gradient(130deg, var(--color-brand-deep), var(--color-plum))" }}
+          >
+            <GiftIcon aria-hidden className="absolute -right-4 -top-4 h-40 w-40 text-gold-soft/20 transition duration-700 group-hover:rotate-6 group-hover:scale-110" />
+            <span className="eyebrow relative text-[0.62rem] text-gold-soft">The Gift Store</span>
+            <span className="relative mt-1 font-display text-3xl leading-tight">
+              Silver that says it <em className="gold-foil not-italic">for you.</em>
+            </span>
+            <span className="relative mt-2 text-sm text-surface/80">Gifts by person, budget &amp; occasion →</span>
+          </Link>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { label: "For her", href: shopHref({ gift_for: "partner" }) },
+              { label: "For mum", href: shopHref({ gift_for: "mother" }) },
+              { label: "For sister", href: shopHref({ gift_for: "sister" }) },
+              { label: "For him", href: shopHref({ gift_for: "him" }) },
+            ].map((g) => (
+              <Link
+                key={g.label}
+                href={g.href}
+                className="flex flex-col justify-end rounded-[--radius-card] border border-gold/30 bg-surface p-4 shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:border-gold"
+              >
+                <span className="eyebrow text-[0.58rem] text-gold-deep">Gifts</span>
+                <span className="mt-0.5 font-display text-lg text-ink">{g.label}</span>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 

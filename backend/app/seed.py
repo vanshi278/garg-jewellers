@@ -110,6 +110,20 @@ PRODUCTS = [
     ),
 ]
 
+# Filter facets per seed product (dev/demo data; keys from app/taxonomy.py).
+FACETS: dict[str, dict] = {
+    "solitaire-zircon-ring": dict(finish="silver", audience=["women", "girls"], occasions=["everyday", "party"], styles=["minimal"], stones=["zircon"], gift_for=["partner", "friend"], is_bestseller=True),
+    "twisted-band-ring": dict(finish="silver", audience=["women", "men"], occasions=["everyday", "office"], styles=["minimal"], stones=["plain"], gift_for=["him", "friend"]),
+    "silver-jhumka-earrings": dict(finish="silver", audience=["women"], occasions=["wedding", "festive"], styles=["traditional", "statement"], stones=["plain"], gift_for=["mother", "sister"], is_bestseller=True),
+    "zircon-stud-earrings": dict(finish="silver", audience=["women", "girls", "kids"], occasions=["everyday", "office"], styles=["minimal"], stones=["zircon"], gift_for=["sister", "friend", "kids"]),
+    "rani-haar-pendant-set": dict(finish="silver", audience=["women"], occasions=["wedding", "festive", "party"], styles=["statement", "traditional"], stones=["plain"], gift_for=["partner", "mother"]),
+    "dainty-heart-pendant": dict(finish="rose_gold_tone", audience=["women", "girls"], occasions=["everyday", "party"], styles=["hearts", "minimal"], stones=["plain"], gift_for=["partner", "friend"], is_bestseller=True),
+    "oxidised-cuff-bangle": dict(finish="oxidised", audience=["women", "men"], occasions=["everyday", "festive"], styles=["statement", "traditional"], stones=["plain"], gift_for=["friend", "him"]),
+    "charm-chain-bracelet": dict(finish="silver", audience=["women", "girls"], occasions=["everyday", "party"], styles=["minimal"], stones=["zircon"], gift_for=["sister", "friend"]),
+    "ghungroo-anklet-pair": dict(finish="silver", audience=["women"], occasions=["wedding", "festive"], styles=["traditional"], stones=["plain"], gift_for=["partner", "mother"]),
+    "pressing-nose-pin": dict(finish="silver", audience=["women", "girls"], occasions=["everyday"], styles=["minimal", "traditional"], stones=["zircon"], gift_for=["sister"]),
+}
+
 # Placeholder image (public-domain style neutral). Replace with real product photos.
 PLACEHOLDER = [
     "https://placehold.co/800x800/f1e7d8/8a5a34?text=925+Silver",
@@ -141,6 +155,7 @@ def run() -> None:
                 description=desc,
                 images=list(PLACEHOLDER),
                 base_price=base_price,
+                **FACETS.get(slug, {}),
             )
             db.add(product)
             db.flush()  # get product.id

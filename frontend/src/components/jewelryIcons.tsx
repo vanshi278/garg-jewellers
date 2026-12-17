@@ -1,6 +1,6 @@
 // Original jewellery line-art icons — used on category tiles and as pretty
 // fallbacks for products without a photo. Stroke-based, inherit currentColor.
-import type { SVGProps } from "react";
+import { createElement, type SVGProps } from "react";
 
 const base: SVGProps<SVGSVGElement> = {
   viewBox: "0 0 48 48",
@@ -75,14 +75,16 @@ export const GemIcon = (p: SVGProps<SVGSVGElement>) => (
 // Pick the best icon for a category by its name/slug.
 export function categoryIcon(name: string) {
   const n = name.toLowerCase();
-  if (n.includes("ear")) return EarringIcon;
-  if (n.includes("neck") || n.includes("pendant") || n.includes("chain"))
-    return NecklaceIcon;
-  if (n.includes("bangle") || n.includes("bracelet")) return BraceletIcon;
-  if (n.includes("anklet") || n.includes("payal")) return AnkletIcon;
-  if (n.includes("nose") || n.includes("nath")) return NosePinIcon;
-  if (n.includes("toe")) return ToeRingIcon;
-  if (n.includes("ring")) return RingIcon;
+  // Match at word starts ("heart" must not match "ear"), most specific type first
+  // ("Charm Chain Bracelet" is a bracelet, not a necklace).
+  const has = (...stems: string[]) => stems.some((s) => new RegExp(`\\b${s}`).test(n));
+  if (has("toe", "bichiya")) return ToeRingIcon;
+  if (has("anklet", "payal", "pajeb", "ghungroo")) return AnkletIcon;
+  if (has("nose", "nath")) return NosePinIcon;
+  if (has("bangle", "bracelet", "kada", "kangan", "cuff")) return BraceletIcon;
+  if (has("ear", "jhumk", "stud", "hoop", "bali")) return EarringIcon;
+  if (has("neck", "pendant", "chain", "haar", "mangalsutra", "locket")) return NecklaceIcon;
+  if (has("ring", "band", "challa")) return RingIcon;
   return GemIcon;
 }
 
@@ -97,4 +99,9 @@ export const TILE_TINTS = [
 
 export function tintFor(i: number) {
   return TILE_TINTS[i % TILE_TINTS.length];
+}
+
+/** Renders the icon matching a category/product name (stable component lookup). */
+export function CategoryIcon({ name, ...props }: { name: string } & SVGProps<SVGSVGElement>) {
+  return createElement(categoryIcon(name), props);
 }

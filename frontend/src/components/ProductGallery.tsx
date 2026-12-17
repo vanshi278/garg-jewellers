@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { categoryIcon } from "./jewelryIcons";
+import { CategoryIcon } from "./jewelryIcons";
 
 export default function ProductGallery({
   images,
@@ -14,7 +14,6 @@ export default function ProductGallery({
   const real = images.filter((u) => u && !u.includes("placehold.co"));
   const [active, setActive] = useState(0);
   const current = real[active];
-  const Icon = categoryIcon(name);
 
   return (
     <div className="flex flex-col gap-3">
@@ -35,7 +34,7 @@ export default function ProductGallery({
                   "radial-gradient(circle at 50% 32%, var(--color-surface), var(--color-surface-alt))",
               }}
             >
-              <Icon className="h-24 w-24 text-brand-deep/30" />
+              <CategoryIcon name={name} className="h-24 w-24 text-brand-deep/30" />
               <span className="eyebrow text-silver">925 Sterling Silver</span>
             </div>
           )}

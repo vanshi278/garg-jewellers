@@ -63,6 +63,20 @@ class Product(Base):
     # Drives the virtual try-on scale so the piece appears life-size on the
     # customer, instead of a manual size slider.
     tryon_size_mm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1), nullable=True)
+
+    # ---- Filter facets (see app/taxonomy.py for the allowed keys) ----
+    # Finish / colour tone: exactly one (silver, oxidised, gold_tone, ...).
+    finish: Mapped[str | None] = mapped_column(String(30), nullable=True, index=True)
+    # Multi-valued facets as JSON lists of taxonomy keys. Filtered with a
+    # portable `CAST(col AS VARCHAR) LIKE '%"key"%'` (works on SQLite + Postgres).
+    audience: Mapped[list[str]] = mapped_column(JSON, default=list)
+    occasions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    styles: Mapped[list[str]] = mapped_column(JSON, default=list)
+    stones: Mapped[list[str]] = mapped_column(JSON, default=list)
+    gift_for: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Owner-curated "Bestseller" flag (badge + Bestsellers collection).
+    is_bestseller: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
