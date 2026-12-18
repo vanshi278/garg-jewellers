@@ -76,6 +76,10 @@ class Product(Base):
     gift_for: Mapped[list[str]] = mapped_column(JSON, default=list)
     # Owner-curated "Bestseller" flag (badge + Bestsellers collection).
     is_bestseller: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    # Owner's answers to the AI photoshoot's size questions, which depend on
+    # the kind of piece (necklace length, earring drop, bangle size, ...). See
+    # app/services/prompting.py SIZE_QUESTIONS. Remembered for next time.
+    size_details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

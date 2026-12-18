@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_image_model: str = "gemini-2.5-flash-image"
     gemini_text_model: str = "gemini-2.5-flash"
+    # Spend control (rupees). Every real Gemini call is logged in ai_usage with
+    # this estimated cost; generation stops once the month's total would pass
+    # the budget. The owner can change the budget in Admin (stored in
+    # app_settings); this is only the default. Image ≈ $0.039 ≈ ₹3.5.
+    ai_monthly_budget_inr: float = 50.0
+    ai_image_cost_inr: float = 3.5
+    ai_text_cost_inr: float = 0.10
 
     # Seed owner
     owner_email: str = "owner@gargjewellers.in"

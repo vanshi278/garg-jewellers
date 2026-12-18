@@ -176,6 +176,8 @@ export interface GenCandidate {
   url: string;
   approved: boolean;
   comment: string | null;
+  /** ai | fallback (Gemini failed — owner's photo) | stub (AI off) | unknown */
+  source?: string;
 }
 
 export interface GenJob {
@@ -186,9 +188,44 @@ export interface GenJob {
   feedback: string | null;
   reference_urls: string[];
   readiness_hint: string | null;
+  /** described (awaiting owner check) | ready | failed */
   status: string;
+  piece_description?: string | null;
+  piece_kind?: string | null;
+  size_answers?: Record<string, string | number>;
+  last_error?: string | null;
   created_at: string;
   candidates: GenCandidate[];
+}
+
+export interface AiBudget {
+  ai_enabled: boolean;
+  limit_inr: string;
+  spent_inr: string;
+  remaining_inr: string;
+  image_cost_inr: string;
+  images_left: number;
+  month: string;
+}
+
+export interface SizeQuestion {
+  key: string;
+  label: string;
+  type: "choice" | "number";
+  required: boolean;
+  unit?: string;
+  help?: string;
+  options?: [string, string][];
+}
+
+export interface SizeQuestionConfig {
+  kinds: { key: string; label: string }[];
+  questions: Record<string, SizeQuestion[]>;
+}
+
+export interface PromptPreview {
+  shots: { label: string; prompt: string }[];
+  cost_inr: string | number;
 }
 
 // ---- Live metal prices ----

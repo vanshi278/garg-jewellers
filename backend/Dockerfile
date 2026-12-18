@@ -24,4 +24,4 @@ EXPOSE 8000
 # Apply DB migrations, then serve with gunicorn + uvicorn workers.
 # Worker count defaults to 2 (fits the 512MB free tier); override via WEB_CONCURRENCY.
 # $PORT is provided by the host (Render); falls back to 8000 locally.
-CMD ["sh", "-c", "alembic upgrade head && gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w ${WEB_CONCURRENCY:-2} -b 0.0.0.0:${PORT:-8000}"]
+CMD ["sh", "-c", "alembic upgrade head && gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w ${WEB_CONCURRENCY:-2} -b 0.0.0.0:${PORT:-8000} --timeout 180"]
