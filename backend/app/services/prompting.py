@@ -83,12 +83,16 @@ BANGLE_SIZES = ("2.2", "2.4", "2.6", "2.8", "2.10")
 
 SIZE_QUESTIONS: dict[str, list[dict]] = {
     "necklace": [
-        {"key": "length", "label": "How long is it when worn?", "type": "choice", "required": True,
+        {"key": "length", "label": "Total length (standard necklace lengths)", "type": "choice",
+         "required": True,
+         "help": "Measure the whole chain end to end, clasp included",
          "options": [
-             ["choker", "Choker — sits on the neck (14–16 in)"],
-             ["short", "Short — on the collarbone (16–20 in)"],
-             ["medium", "Medium — upper chest (20–24 in)"],
-             ["long", "Long — mid-chest or lower (24–32 in), e.g. long mangalsutra"],
+             ["collar", "Collar · 12–14 in (30–35 cm) — hugs the middle of the neck"],
+             ["choker", "Choker · 14–16 in (35–40 cm) — base of the neck"],
+             ["princess", "Princess · 17–19 in (43–48 cm) — on the collarbone"],
+             ["matinee", "Matinee · 20–24 in (50–60 cm) — upper chest"],
+             ["opera", "Opera · 28–34 in (70–86 cm) — at or below the bust"],
+             ["rope", "Rope · 35 in+ (90 cm+) — down towards the waist"],
          ]},
         {"key": "pendant_mm", "label": "Pendant height (top to bottom)", "type": "number",
          "unit": "mm", "required": False, "help": "Leave blank if there is no pendant"},
@@ -151,11 +155,17 @@ def _num(v) -> float | None:
     return f if f > 0 else None
 
 
+# Earlier option keys -> standard lengths (answers saved before the switch).
+_LENGTH_ALIASES = {"short": "princess", "medium": "matinee", "long": "opera"}
+
+
 def clean_answers(kind: str, raw: dict | None) -> dict:
     """Keep only this kind's questions, with valid values (blank = dropped)."""
     out: dict = {}
     for q in SIZE_QUESTIONS.get(kind, []):
         v = (raw or {}).get(q["key"])
+        if q["key"] == "length":
+            v = _LENGTH_ALIASES.get(v, v)
         if v in (None, ""):
             continue
         if q["type"] == "choice":
@@ -358,12 +368,20 @@ _WEAR = {
 }
 
 _NECK = {
-    "choker": "sitting snugly at the base of the neck like a choker, crop from chin to collarbones",
-    "short": "resting on the collarbones, crop from chin to upper chest",
-    "medium": "falling to the upper chest just below the collarbones, crop from chin to mid-chest",
-    "long": "worn as a LONG necklace — the chains fall well below the collarbones and the "
-            "pendant hangs low at mid-chest / bust level; wider crop from chin to waist so "
-            "the full length is visible",
+    "collar": "worn as a collar necklace (12–14 in) hugging the middle of the neck, crop from "
+              "chin to collarbones",
+    "choker": "worn as a choker (14–16 in) sitting snugly at the base of the neck, crop from "
+              "chin to collarbones",
+    "princess": "worn at princess length (17–19 in), resting on the collarbones, crop from "
+                "chin to upper chest",
+    "matinee": "worn at matinee length (20–24 in), falling to the upper chest just below the "
+               "collarbones, crop from chin to mid-chest",
+    "opera": "worn as a LONG opera-length necklace (28–34 in) — the chains fall well below the "
+             "collarbones and the pendant hangs at or just below bust level; wider crop from "
+             "chin to waist so the full length is visible",
+    "rope": "worn as a very long rope-length necklace (35 in or more) — the chains fall past "
+            "the bust towards the waist; wide crop from chin to hips so the full length is "
+            "visible",
     None: "worn at its natural length exactly as its chain allows, crop to show the whole piece",
 }
 
