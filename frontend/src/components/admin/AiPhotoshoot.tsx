@@ -228,7 +228,7 @@ export default function AiPhotoshoot({
 
   const questions: SizeQuestion[] = (form && config?.questions[form.kind]) || [];
   const missing = questions.filter((q) => q.required && !form?.answers[q.key]);
-  const imgCost = Number(budget?.image_cost_inr ?? 3.5);
+  const imgCost = Number(budget?.image_cost_inr ?? 4);
   const aiOn = budget?.ai_enabled ?? true;
 
   return (

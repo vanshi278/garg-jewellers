@@ -41,10 +41,13 @@ class Settings(BaseSettings):
     # Spend control (rupees). Every real Gemini call is logged in ai_usage with
     # this estimated cost; generation stops once the month's total would pass
     # the budget. The owner can change the budget in Admin (stored in
-    # app_settings); this is only the default. Image ≈ $0.039 ≈ ₹3.5.
+    # app_settings); this is only the default. Costs are deliberately
+    # over-estimated (real: image ≈ $0.039 ≈ ₹3.3–3.5, text ≈ ₹0.10) so the
+    # real Google bill always stays under the budget, even if the rupee rate
+    # moves or Google bills input tokens too.
     ai_monthly_budget_inr: float = 50.0
-    ai_image_cost_inr: float = 3.5
-    ai_text_cost_inr: float = 0.10
+    ai_image_cost_inr: float = 4.0
+    ai_text_cost_inr: float = 0.25
 
     # Seed owner
     owner_email: str = "owner@gargjewellers.in"
