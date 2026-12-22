@@ -11,6 +11,7 @@ const nav = [
   { href: "/admin/products", label: "Products" },
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/messages", label: "Messages" },
+  { href: "/admin/password", label: "Password" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -45,7 +46,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Owner Console
           </p>
         </div>
-        <nav className="flex gap-1 md:flex-col">
+        <nav className="no-scrollbar flex gap-1 overflow-x-auto md:flex-col">
           {nav.map((n) => {
             const active = n.exact
               ? pathname === n.href
@@ -54,7 +55,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <Link
                 key={n.href}
                 href={n.href}
-                className={`rounded-lg px-3 py-2 text-sm transition ${
+                className={`shrink-0 rounded-lg px-3 py-2 text-sm transition ${
                   active
                     ? "bg-[#8a5a34] text-white"
                     : "text-[#c7b7a2] hover:bg-[#2c2015]"

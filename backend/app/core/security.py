@@ -29,27 +29,30 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 # ---- JWT ----
-def _create_token(sub: str, role: str, token_type: TokenType, expires: timedelta) -> str:
+def _create_token(
+    sub: str, role: str, token_type: TokenType, expires: timedelta, version: int
+) -> str:
     now = datetime.now(timezone.utc)
     payload: dict[str, Any] = {
         "sub": sub,
         "role": role,
         "type": token_type,
+        "ver": version,
         "iat": now,
         "exp": now + expires,
     }
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
-def create_access_token(sub: str, role: str) -> str:
+def create_access_token(sub: str, role: str, version: int = 0) -> str:
     return _create_token(
-        sub, role, "access", timedelta(minutes=settings.access_token_expire_minutes)
+        sub, role, "access", timedelta(minutes=settings.access_token_expire_minutes), version
     )
 
 
-def create_refresh_token(sub: str, role: str) -> str:
+def create_refresh_token(sub: str, role: str, version: int = 0) -> str:
     return _create_token(
-        sub, role, "refresh", timedelta(days=settings.refresh_token_expire_days)
+        sub, role, "refresh", timedelta(days=settings.refresh_token_expire_days), version
     )
 
 

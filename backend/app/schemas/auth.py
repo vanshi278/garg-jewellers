@@ -30,6 +30,11 @@ class ProfileUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str

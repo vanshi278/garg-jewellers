@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_owner, token_is_current
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -25,6 +25,7 @@ from app.schemas.auth import (
     FirebaseLogin,
     ProfileUpdate,
     LoginRequest,
+    PasswordChange,
     RefreshRequest,
     TokenPair,
     UserOut,
@@ -36,8 +37,8 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 def _issue_tokens(user: User) -> TokenPair:
     sub = str(user.id)
     return TokenPair(
-        access_token=create_access_token(sub, user.role.value),
-        refresh_token=create_refresh_token(sub, user.role.value),
+        access_token=create_access_token(sub, user.role.value, user.token_version),
+        refresh_token=create_refresh_token(sub, user.role.value, user.token_version),
     )
 
 
@@ -162,6 +163,39 @@ def owner_login(body: LoginRequest, db: Session = Depends(get_db)):
     return _issue_tokens(user)
 
 
+_MIN_OWNER_PASSWORD = 10
+
+
+@router.post("/admin/change-password", response_model=TokenPair)
+def change_owner_password(
+    body: PasswordChange,
+    user: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    """Set a new owner password and sign out every other device.
+
+    Returns a fresh token pair so the device making the change stays signed in.
+    """
+    if not user.password_hash or not verify_password(body.current_password, user.password_hash):
+        # 400, not 401: the session is fine, only the typed password is wrong.
+        raise HTTPException(status_code=400, detail="Your current password is incorrect")
+    new = body.new_password
+    if len(new) < _MIN_OWNER_PASSWORD:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Use at least {_MIN_OWNER_PASSWORD} characters for the new password",
+        )
+    if len(new.encode()) > 72:  # bcrypt ignores or rejects anything longer
+        raise HTTPException(status_code=400, detail="That password is too long (72 characters at most)")
+    if new == body.current_password:
+        raise HTTPException(status_code=400, detail="Choose a password different from the current one")
+    user.password_hash = hash_password(new)
+    user.token_version += 1
+    db.commit()
+    db.refresh(user)
+    return _issue_tokens(user)
+
+
 # ---- Shared ----
 @router.post("/refresh", response_model=TokenPair)
 def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
@@ -169,7 +203,7 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
     if not payload or payload.get("type") != "refresh":
         raise HTTPException(status_code=401, detail="Invalid refresh token")
     user = db.scalar(select(User).where(User.id == int(payload["sub"])))
-    if user is None:
+    if user is None or not token_is_current(payload, user):
         raise HTTPException(status_code=401, detail="Invalid refresh token")
     return _issue_tokens(user)
 

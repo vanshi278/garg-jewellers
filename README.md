@@ -38,7 +38,7 @@ npm run dev
 ```
 
 Default accounts (from `backend/.env`):
-- **Owner** → `/admin/login` · `owner@gargjewellers.in` / `change-me-owner`
+- **Owner** → `/owner-sign-in` · seeded from `OWNER_EMAIL` / `OWNER_PASSWORD` on first start; change it in the dashboard under Password
 - **Test customer** → `buyer@example.com` / `secret123` (after seeding)
 
 ## Production (Docker)

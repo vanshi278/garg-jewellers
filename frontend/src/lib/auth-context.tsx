@@ -31,6 +31,8 @@ interface AuthContextValue {
     password: string;
   }) => Promise<void>;
   ownerLogin: (identifier: string, password: string) => Promise<void>;
+  /** Owner only. Signs out every other device; this one stays signed in. */
+  changeOwnerPassword: (current: string, next: string) => Promise<void>;
   /** Exchange a Firebase ID token (Google / mobile OTP) for our session. */
   firebaseLogin: (idToken: string, name?: string) => Promise<void>;
   updateName: (name: string) => Promise<void>;
@@ -154,6 +156,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [finish],
   );
 
+  const changeOwnerPassword = useCallback(
+    async (current: string, next: string) => {
+      const pair = await api<TokenPair>("/api/auth/admin/change-password", {
+        method: "POST",
+        token,
+        body: JSON.stringify({ current_password: current, new_password: next }),
+      });
+      persist(pair);
+    },
+    [token, persist],
+  );
+
   const firebaseLogin = useCallback(
     async (idToken: string, name?: string) => {
       const pair = await api<TokenPair>("/api/auth/customer/firebase", {
@@ -215,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         customerLogin,
         customerSignup,
         ownerLogin,
+        changeOwnerPassword,
         firebaseLogin,
         updateName,
         logout,

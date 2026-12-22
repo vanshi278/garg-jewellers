@@ -20,6 +20,12 @@ _CREDENTIALS_EXC = HTTPException(
 )
 
 
+def token_is_current(payload: dict, user: User) -> bool:
+    """False once the password has changed since this token was issued.
+    Tokens from before versions existed count as version 0."""
+    return payload.get("ver", 0) == user.token_version
+
+
 def get_current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
@@ -33,7 +39,7 @@ def get_current_user(
     if user_id is None:
         raise _CREDENTIALS_EXC
     user = db.scalar(select(User).where(User.id == int(user_id)))
-    if user is None:
+    if user is None or not token_is_current(payload, user):
         raise _CREDENTIALS_EXC
     return user
 
@@ -49,7 +55,8 @@ def get_optional_user(
     payload = decode_token(creds.credentials)
     if not payload or payload.get("type") != "access" or payload.get("sub") is None:
         return None
-    return db.scalar(select(User).where(User.id == int(payload["sub"])))
+    user = db.scalar(select(User).where(User.id == int(payload["sub"])))
+    return user if user and token_is_current(payload, user) else None
 
 
 def require_role(*roles: Role):
