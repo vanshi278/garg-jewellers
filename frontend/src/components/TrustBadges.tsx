@@ -3,7 +3,7 @@ import { ShieldCheckIcon, TruckIcon, LockIcon, MapPinIcon } from "./icons";
 // Four genuine reassurances, shown on the home and product pages.
 const BADGES = [
   { Icon: ShieldCheckIcon, title: "Hallmarked 925", sub: "Certified sterling silver" },
-  { Icon: TruckIcon, title: "Free shipping", sub: "On orders over ₹2,000" },
+  { Icon: TruckIcon, title: "Free shipping", sub: "Across India above ₹1,999" },
   { Icon: LockIcon, title: "Secure checkout", sub: "UPI, cards & netbanking" },
   { Icon: MapPinIcon, title: "Jhansi showroom", sub: "Visit us in person" },
 ];

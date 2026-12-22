@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import QuickSignIn from "@/components/auth/QuickSignIn";
 
 export default function LoginPage() {
   const { customerLogin, user } = useAuth();
@@ -41,7 +42,11 @@ export default function LoginPage() {
       <h1 className="font-display text-3xl text-ink">Welcome back</h1>
       <p className="mt-1 text-ink-soft">Log in to your Garg Jewellers account.</p>
 
-      <form onSubmit={submit} className="mt-8 flex flex-col gap-4">
+      <div className="mt-8">
+        <QuickSignIn onDone={() => router.replace(next)} />
+      </div>
+
+      <form onSubmit={submit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-ink-soft">Email or phone</span>
           <input
@@ -77,12 +82,6 @@ export default function LoginPage() {
         New here?{" "}
         <Link href="/signup" className="text-brand-deep underline">
           Create an account
-        </Link>
-      </p>
-      <p className="mt-10 border-t border-line pt-4 text-xs text-silver">
-        Store owner?{" "}
-        <Link href="/admin/login" className="underline hover:text-ink-soft">
-          Owner sign-in
         </Link>
       </p>
     </div>

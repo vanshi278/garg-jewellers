@@ -25,9 +25,18 @@ class ContactOut(BaseModel):
     created_at: datetime
 
 
+class FirebaseWebConfig(BaseModel):
+    apiKey: str
+    authDomain: str
+    projectId: str
+    appId: str
+
+
 class PublicConfig(BaseModel):
     """Public, non-secret settings the frontend needs at boot."""
     whatsapp_number: str
     razorpay_key_id: str  # empty string in mock mode
     currency: str = "INR"
     free_shipping_threshold: str
+    # Present only when Google / mobile-OTP sign-in is configured.
+    firebase: FirebaseWebConfig | None = None

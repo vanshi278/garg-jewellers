@@ -19,6 +19,17 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class FirebaseLogin(BaseModel):
+    """ID token from the Firebase JS SDK after Google or mobile-OTP sign-in."""
+    id_token: str = Field(min_length=20, max_length=4096)
+    # Optional: the name typed on the mobile-OTP form (Google sends its own).
+    name: str | None = Field(default=None, max_length=120)
+
+
+class ProfileUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str

@@ -31,7 +31,8 @@ from app.services import notifications, payments
 
 router = APIRouter(prefix="/api", tags=["checkout"])
 
-FREE_SHIPPING_THRESHOLD = Decimal("2000")
+# Free delivery anywhere in India on orders of ₹1,999 and above.
+FREE_SHIPPING_THRESHOLD = Decimal("1999")
 SHIPPING_FEE = Decimal("79")
 
 

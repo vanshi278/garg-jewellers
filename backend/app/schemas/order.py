@@ -16,7 +16,7 @@ class ShippingAddress(BaseModel):
     line2: str | None = Field(default=None, max_length=255)
     city: str = Field(min_length=1, max_length=120)
     state: str = Field(min_length=1, max_length=120)
-    pincode: str = Field(min_length=4, max_length=10)
+    pincode: str = Field(pattern=r"^\s*[1-9][0-9]{5}\s*$")
 
 
 class CheckoutRequest(BaseModel):

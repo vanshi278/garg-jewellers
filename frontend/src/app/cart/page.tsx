@@ -113,7 +113,7 @@ export default function CartPage() {
             </span>
           </div>
           <p className="mt-1 text-xs text-silver">
-            Shipping calculated at checkout · free over ₹2,000
+            Shipping calculated at checkout · free on orders of ₹1,999+
           </p>
           <Link
             href="/checkout"

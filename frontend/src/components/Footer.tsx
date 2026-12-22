@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { isBareRoute } from "@/lib/chrome";
 import { whatsappLink } from "@/lib/config-context";
 import { MapPinIcon, PhoneIcon, MailIcon, WhatsAppIcon, LockIcon } from "@/components/icons";
 
@@ -27,6 +29,8 @@ export default function Footer() {
     "Hi Garg Jewellers, I have a question about your silver jewellery.",
   );
   const year = new Date().getFullYear();
+  const pathname = usePathname();
+  if (isBareRoute(pathname)) return null;
 
   return (
     <footer className="mt-16 border-t border-line bg-surface-alt">
@@ -37,14 +41,52 @@ export default function Footer() {
             "linear-gradient(90deg, transparent, var(--color-gold-soft), transparent)",
         }}
       />
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-3 md:px-6">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1.3fr_1.3fr] md:px-6">
         {/* Brand + tagline */}
         <div>
           <h2 className="font-display text-xl text-ink">Garg Jewellers</h2>
           <p className="mt-2 max-w-xs text-sm text-ink-soft">
-            Handpicked 925 sterling silver jewellery, crafted and curated in
-            Jhansi. Try on before you buy.
+            Handpicked 925 sterling silver jewellery from our Jhansi showroom,
+            trusted for 35 years.
           </p>
+          <Link href="/about" className="mt-3 inline-block text-sm text-brand-deep underline">
+            Our story
+          </Link>
+        </div>
+
+        {/* Help & policies */}
+        <div>
+          <p className="eyebrow text-silver">Help</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {[
+              ["/shipping", "Shipping & delivery"],
+              ["/returns", "Returns & exchange"],
+              ["/contact", "Contact us"],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="text-ink-soft transition hover:text-brand-deep">
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <p className="eyebrow text-silver">Company</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {[
+              ["/about", "About us"],
+              ["/privacy", "Privacy policy"],
+              ["/terms", "Terms & conditions"],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="text-ink-soft transition hover:text-brand-deep">
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
 
         {/* Visit us */}
@@ -121,6 +163,9 @@ export default function Footer() {
               Try-On
             </Link>
             */}
+            <Link href="/about" className="transition hover:text-brand-deep">
+              About
+            </Link>
             <Link href="/contact" className="transition hover:text-brand-deep">
               Contact
             </Link>

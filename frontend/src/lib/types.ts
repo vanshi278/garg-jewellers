@@ -92,11 +92,31 @@ export interface User {
   role: Role;
 }
 
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId: string;
+}
+
 export interface PublicConfig {
   whatsapp_number: string;
   razorpay_key_id: string;
   currency: string;
   free_shipping_threshold: string;
+  /** Present only when Google / mobile-OTP sign-in is set up. */
+  firebase?: FirebaseWebConfig | null;
+}
+
+export interface PincodeInfo {
+  pincode: string;
+  valid: boolean;
+  place: string | null;
+  state: string | null;
+  delivery_days: string;
+  express_available: boolean;
+  free_shipping_threshold: string;
+  shipping_fee: string;
 }
 
 export interface PaymentInit {

@@ -14,7 +14,7 @@ from app.database import get_db
 from app.models.contact import ContactMessage
 from app.models.user import User
 from app.routers.orders import FREE_SHIPPING_THRESHOLD
-from app.schemas.contact import ContactCreate, PublicConfig
+from app.schemas.contact import ContactCreate, FirebaseWebConfig, PublicConfig
 from app.services import notifications
 
 router = APIRouter(prefix="/api", tags=["contact"])
@@ -26,6 +26,17 @@ def public_config():
         whatsapp_number=settings.whatsapp_number,
         razorpay_key_id=settings.razorpay_key_id,  # "" => frontend uses mock flow
         free_shipping_threshold=str(FREE_SHIPPING_THRESHOLD),
+        firebase=(
+            FirebaseWebConfig(
+                apiKey=settings.firebase_api_key,
+                authDomain=settings.firebase_auth_domain
+                or f"{settings.firebase_project_id}.firebaseapp.com",
+                projectId=settings.firebase_project_id,
+                appId=settings.firebase_app_id,
+            )
+            if settings.firebase_enabled
+            else None
+        ),
     )
 
 

@@ -18,9 +18,12 @@ from app.core.security import (
     verify_password,
 )
 from app.database import get_db
+from app.services.firebase_auth import FirebaseAuthError, normalize_phone, verify_id_token
 from app.models.user import Role, User
 from app.schemas.auth import (
     CustomerSignup,
+    FirebaseLogin,
+    ProfileUpdate,
     LoginRequest,
     RefreshRequest,
     TokenPair,
@@ -84,6 +87,65 @@ def customer_login(body: LoginRequest, db: Session = Depends(get_db)):
     return _issue_tokens(user)
 
 
+def _phone_variants(phone: str) -> list[str]:
+    """Older accounts may hold the number with or without +91."""
+    digits = phone.lstrip("+")
+    local = digits[-10:]
+    return list({phone, digits, local, "+91" + local, "91" + local})
+
+
+@router.post("/customer/firebase", response_model=TokenPair)
+def customer_firebase(body: FirebaseLogin, db: Session = Depends(get_db)):
+    """Continue with Google / mobile OTP. Signs in, or creates the account."""
+    try:
+        claims = verify_id_token(body.id_token)
+    except FirebaseAuthError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+
+    uid = claims["sub"]
+    email = claims.get("email") if claims.get("email_verified") else None
+    email = email.lower() if email else None
+    phone = normalize_phone(claims.get("phone_number"))
+    name = (claims.get("name") or body.name or "").strip()[:120]
+
+    user = db.scalar(select(User).where(User.firebase_uid == uid))
+    if user is None and email:
+        user = db.scalar(select(User).where(User.email == email))
+    if user is None and phone:
+        user = db.scalar(select(User).where(User.phone.in_(_phone_variants(phone))))
+
+    if user is not None and user.role != Role.customer:
+        # The owner account only signs in through the owner page.
+        raise HTTPException(status_code=403, detail="Please use the owner sign-in page")
+
+    if user is None:
+        if not email and not phone:
+            raise HTTPException(status_code=400, detail="We couldn't read an email or mobile number from that sign-in")
+        user = User(
+            name=name or "Customer",
+            email=email,
+            phone=phone,
+            firebase_uid=uid,
+            role=Role.customer,
+        )
+        db.add(user)
+    else:
+        user.firebase_uid = user.firebase_uid or uid
+        if email and not user.email:
+            taken = db.scalar(select(User.id).where(User.email == email))
+            if not taken:
+                user.email = email
+        if phone and not user.phone:
+            taken = db.scalar(select(User.id).where(User.phone.in_(_phone_variants(phone))))
+            if not taken:
+                user.phone = phone
+        if name and user.name in ("", "Customer"):
+            user.name = name
+    db.commit()
+    db.refresh(user)
+    return _issue_tokens(user)
+
+
 # ---- Owner ----
 @router.post("/admin/login", response_model=TokenPair)
 def owner_login(body: LoginRequest, db: Session = Depends(get_db)):
@@ -114,4 +176,16 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
+    return user
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(
+    body: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user.name = body.name.strip()
+    db.commit()
+    db.refresh(user)
     return user

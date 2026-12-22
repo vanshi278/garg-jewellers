@@ -53,6 +53,18 @@ class Settings(BaseSettings):
     owner_email: str = "owner@gargjewellers.in"
     owner_password: str = "change-me-owner"
 
+    # Firebase Authentication (customer "Continue with Google" and mobile
+    # OTP). All four are PUBLIC web-config values from Firebase console →
+    # Project settings → Your apps; blank project id => those buttons hide.
+    firebase_project_id: str = ""
+    firebase_api_key: str = ""
+    firebase_auth_domain: str = ""
+    firebase_app_id: str = ""
+
+    @property
+    def firebase_enabled(self) -> bool:
+        return bool(self.firebase_project_id and self.firebase_api_key)
+
     # Razorpay (blank => checkout runs in mock mode)
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""

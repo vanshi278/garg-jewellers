@@ -31,6 +31,9 @@ interface AuthContextValue {
     password: string;
   }) => Promise<void>;
   ownerLogin: (identifier: string, password: string) => Promise<void>;
+  /** Exchange a Firebase ID token (Google / mobile OTP) for our session. */
+  firebaseLogin: (idToken: string, name?: string) => Promise<void>;
+  updateName: (name: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -151,8 +154,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [finish],
   );
 
+  const firebaseLogin = useCallback(
+    async (idToken: string, name?: string) => {
+      const pair = await api<TokenPair>("/api/auth/customer/firebase", {
+        method: "POST",
+        body: JSON.stringify({ id_token: idToken, name: name || null }),
+      });
+      await finish(pair);
+    },
+    [finish],
+  );
+
+  const updateName = useCallback(
+    async (name: string) => {
+      if (!token) return;
+      const me = await api<User>("/api/auth/me", {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ name }),
+      });
+      setUser(me);
+    },
+    [token],
+  );
+
   const logout = useCallback(() => {
     clear();
+    // Also end any Firebase (Google / OTP) session so the next person on a
+    // shared device isn't silently signed back in.
+    import("./firebase").then((m) => m.firebaseSignOut()).catch(() => {});
   }, [clear]);
 
   // Keep the session alive while a tab is open: refresh on a timer, and again
@@ -185,6 +215,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         customerLogin,
         customerSignup,
         ownerLogin,
+        firebaseLogin,
+        updateName,
         logout,
       }}
     >

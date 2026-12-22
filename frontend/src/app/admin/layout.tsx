@@ -18,19 +18,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, ready, logout } = useAuth();
   const router = useRouter();
 
-  const isLogin = pathname === "/admin/login";
-
   useEffect(() => {
-    if (isLogin || !ready) return;
+    if (!ready) return;
     if (!user || user.role !== "owner") {
-      router.replace("/admin/login");
+      router.replace("/owner-sign-in");
     }
-  }, [isLogin, ready, user, router]);
-
-  // The login page is a bare surface — no sidebar, no guard.
-  if (isLogin) {
-    return <div className="min-h-dvh bg-[#211710] text-[#f2e8da]">{children}</div>;
-  }
+  }, [ready, user, router]);
 
   if (!ready || !user || user.role !== "owner") {
     return (
@@ -77,7 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <button
             onClick={() => {
               logout();
-              router.replace("/admin/login");
+              router.replace("/owner-sign-in");
             }}
             className="mt-2 text-sm text-[#c7b7a2] underline hover:text-white"
           >

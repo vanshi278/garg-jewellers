@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { isBareRoute } from "@/lib/chrome";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
@@ -15,7 +16,7 @@ export default function Header() {
   const { user } = useAuth();
   const [searching, setSearching] = useState(false);
 
-  if (pathname.startsWith("/admin")) return null;
+  if (isBareRoute(pathname)) return null;
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">

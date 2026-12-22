@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 
-export default function AdminLoginPage() {
+// Private owner entrance. Deliberately not linked from anywhere on the site;
+// the owner bookmarks /owner-sign-in. (Customers use /login.)
+export default function OwnerSignInPage() {
   const { ownerLogin, user, ready } = useAuth();
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
@@ -30,7 +32,7 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="grid min-h-dvh place-items-center px-4">
+    <div className="grid min-h-dvh place-items-center bg-[#211710] px-4 text-[#f2e8da]">
       <div className="w-full max-w-sm">
         <p className="text-[0.65rem] uppercase tracking-[0.14em] text-[#a98d68]">
           Garg Jewellers

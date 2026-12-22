@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import ProductPurchase from "@/components/ProductPurchase";
 import ProductGallery from "@/components/ProductGallery";
+import PincodeCheck from "@/components/PincodeCheck";
 import {
   ShieldCheckIcon,
   TruckIcon,
@@ -20,7 +21,7 @@ import {
 
 const ASSURANCES = [
   { Icon: ShieldCheckIcon, text: "Hallmarked 925 silver" },
-  { Icon: TruckIcon, text: "Free shipping over ₹2,000" },
+  { Icon: TruckIcon, text: "Free delivery above ₹1,999" },
   { Icon: LockIcon, text: "Secure checkout" },
   { Icon: MapPinIcon, text: "Jhansi showroom" },
 ];
@@ -81,6 +82,8 @@ export default async function ProductPage({
           <div className="mt-6">
             <ProductPurchase product={product} />
           </div>
+
+          <PincodeCheck className="mt-6" />
 
           {product.description && (
             <div className="mt-8 border-t border-line pt-6">

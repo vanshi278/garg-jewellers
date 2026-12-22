@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import QuickSignIn from "@/components/auth/QuickSignIn";
 
 export default function SignupPage() {
   const { customerSignup, user } = useAuth();
@@ -51,7 +52,11 @@ export default function SignupPage() {
         Save your details for faster checkout and order history.
       </p>
 
-      <form onSubmit={submit} className="mt-8 flex flex-col gap-4">
+      <div className="mt-8">
+        <QuickSignIn onDone={() => router.replace(next)} />
+      </div>
+
+      <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Full name" value={form.name} onChange={(v) => set("name", v)} required />
         <Field label="Email" type="email" value={form.email} onChange={(v) => set("email", v)} required />
         <Field label="Phone (optional)" value={form.phone} onChange={(v) => set("phone", v)} />

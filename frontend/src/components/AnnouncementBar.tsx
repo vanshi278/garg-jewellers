@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { isBareRoute } from "@/lib/chrome";
 
 // Slim top strip of genuine store benefits — no fabricated discounts.
 const MESSAGES = [
   "Hallmarked 925 sterling silver",
-  "Free shipping on orders over ₹2,000",
+  "Free delivery across India above ₹1,999",
+  "Easy returns with unboxing video",
   "Secure checkout · UPI, cards & netbanking",
   "Visit our Jhansi showroom",
 ];
@@ -16,12 +19,15 @@ function Sparkle() {
 
 export default function AnnouncementBar() {
   const [i, setI] = useState(0);
+  const pathname = usePathname();
 
   useEffect(() => {
     // Gentle, unhurried rotation (no harsh flashing).
     const id = setInterval(() => setI((n) => (n + 1) % MESSAGES.length), 4800);
     return () => clearInterval(id);
   }, []);
+
+  if (isBareRoute(pathname)) return null;
 
   return (
     <div

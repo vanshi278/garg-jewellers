@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { isBareRoute } from "@/lib/chrome";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import {
@@ -40,7 +41,7 @@ export default function BottomNav() {
   const { count } = useCart();
 
   // Hidden on the owner console.
-  if (pathname.startsWith("/admin")) return null;
+  if (isBareRoute(pathname)) return null;
 
   return (
     <nav
