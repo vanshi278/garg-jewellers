@@ -45,12 +45,23 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   if (token) h.set("Authorization", `Bearer ${token}`);
   if (cartToken) h.set("X-Cart-Token", cartToken);
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...rest,
-    headers: h,
-    // Catalogue reads are cacheable-ish; keep it simple and always fresh in dev.
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...rest,
+      headers: h,
+      // Catalogue reads are cacheable-ish; keep it simple and always fresh in dev.
+      cache: "no-store",
+    });
+  } catch (err) {
+    // The browser's own text here is just "Failed to fetch".
+    if (err instanceof TypeError) {
+      throw new Error(
+        "Couldn't reach the server. Check your internet, or wait a minute and try again.",
+      );
+    }
+    throw err;
+  }
 
   if (!res.ok) {
     let detail = res.statusText;

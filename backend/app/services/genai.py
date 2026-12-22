@@ -29,7 +29,14 @@ TIMEOUT = 90.0
 
 
 class GenAIError(Exception):
-    """A Gemini call failed; message is safe to show the owner (no key)."""
+    """A Gemini call failed; message is safe to show the owner (no key).
+
+    maybe_charged: Google may have done the work (timed out waiting, or it
+    answered without an image), so the budget must keep counting the call."""
+
+    def __init__(self, msg: str, *, maybe_charged: bool = False):
+        super().__init__(msg)
+        self.maybe_charged = maybe_charged
 
 
 # ---- describe ---------------------------------------------------------------
@@ -92,7 +99,7 @@ def generate_image(images: list[bytes], prompt: str, aspect: str = "1:1") -> byt
     img = _first_image(payload)
     if not img:
         reason = _first_text(payload) or _block_reason(payload) or "no image returned"
-        raise GenAIError(f"Gemini returned no image ({reason[:160]})")
+        raise GenAIError(f"Gemini returned no image ({reason[:160]})", maybe_charged=True)
     return img
 
 
@@ -135,13 +142,16 @@ def _post(model: str, body: dict) -> dict:
             params={"key": settings.gemini_api_key}, json=body, timeout=TIMEOUT,
         )
     except httpx.HTTPError as e:
-        raise GenAIError(f"Could not reach Gemini ({type(e).__name__})") from e
+        never_sent = isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+        raise GenAIError(
+            f"Could not reach Gemini ({type(e).__name__})", maybe_charged=not never_sent
+        ) from e
     if r.status_code != 200:
         msg = _error_message(r)
         log.warning("Gemini %s -> %s: %s", model, r.status_code, msg)
         if r.status_code == 429:
-            msg = ("Google quota/billing limit reached — check billing and the spend cap "
-                   "in AI Studio. " + msg)
+            msg = ("Google is refusing image requests for this account: billing isn't active "
+                   "yet, or its limit is used up. Check billing in AI Studio. (" + msg[:120] + ")")
         raise GenAIError(f"Gemini error {r.status_code}: {msg[:300]}")
     return r.json()
 

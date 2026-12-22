@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -104,13 +104,32 @@ def ensure(db: Session, *, images: int = 0, texts: int = 0) -> None:
         )
 
 
-def record(db: Session, kind: str, job_id: int | None = None) -> None:
-    """Log one paid call. Caller commits (with the rest of the request)."""
+def reserve(db: Session, kind: str, count: int, job_id: int | None = None) -> list[int]:
+    """Count `count` paid calls BEFORE they are sent, and commit. If the server
+    dies halfway the money stays counted, so the cap can't be overshot. Release
+    the ones that turn out not to be charged. Commits the caller's session."""
     if not settings.gemini_enabled:
-        return
+        return []
+    ensure(db, **{"images" if kind == "image" else "texts": count})
     cost = image_cost() if kind == "image" else text_cost()
-    db.add(AiUsage(kind=kind, cost_inr=cost, job_id=job_id))
-    db.flush()
+    rows = [AiUsage(kind=kind, cost_inr=cost, job_id=job_id) for _ in range(count)]
+    db.add_all(rows)
+    db.commit()
+    ids = [r.id for r in rows]
+    # Two requests at once could both pass ensure(); re-check with both counted.
+    if spent_this_month(db) > get_limit(db):
+        release(db, ids)
+        raise BudgetExceeded(
+            "Monthly AI budget reached (another photoshoot is using the rest of it)."
+        )
+    return ids
+
+
+def release(db: Session, ids: list[int]) -> None:
+    """Un-count calls Google did not charge for, and commit."""
+    if ids:
+        db.execute(delete(AiUsage).where(AiUsage.id.in_(ids)))
+        db.commit()
 
 
 def status(db: Session) -> dict:

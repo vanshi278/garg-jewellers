@@ -18,15 +18,31 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
 log = logging.getLogger("garg.imaging")
 
 CANVAS = 1200  # all outputs are a consistent CANVAS×CANVAS square
+WORK_MAX = 2400  # longest side we edit at (the 1.6x zoom crop still fills CANVAS)
 WHITE = (255, 255, 255)
 DARK = (28, 20, 14)
 JPEG_Q = 88
 
 
-def _load(data: bytes) -> Image.Image:
+def _load(data: bytes, max_side: int = WORK_MAX) -> Image.Image:
     img = Image.open(BytesIO(data))
+    # Phone photos are 12-50 MP; working at full size used >500 MB and crashed
+    # the 512 MB server. draft() makes the JPEG decoder itself output smaller.
+    img.draft("RGB", (max_side, max_side))
+    if img.mode not in ("RGB", "RGBA", "L"):
+        exif = img.getexif()
+        img = img.convert("RGB")  # palette images resize badly
+        img.info["exif"] = exif.tobytes()
+    img.thumbnail((max_side, max_side), Image.LANCZOS)
     img = ImageOps.exif_transpose(img)  # honour phone orientation
     return img.convert("RGB")
+
+
+def shrink(data: bytes, max_side: int = 2048) -> bytes:
+    """A smaller JPEG of a reference photo, still sharp enough for the AI."""
+    buf = BytesIO()
+    _load(data, max_side).save(buf, "JPEG", quality=92)
+    return buf.getvalue()
 
 
 def _enhance(img: Image.Image) -> Image.Image:

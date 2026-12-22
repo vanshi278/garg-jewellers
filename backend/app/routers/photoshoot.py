@@ -15,7 +15,9 @@ Every paid call is metered against the monthly rupee budget
 """
 from __future__ import annotations
 
+import logging
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -49,6 +51,9 @@ ALLOWED = {"image/jpeg", "image/png", "image/webp"}
 MAX_BYTES = 6 * 1024 * 1024
 MAX_REFS = 4
 PARALLEL = 3  # concurrent Gemini image calls per set
+
+log = logging.getLogger("garg.photoshoot")
+_own_photo_lock = Lock()
 
 
 # ---------------------------------------------------------------- helpers
@@ -97,6 +102,20 @@ async def _read_refs(files: list[UploadFile]) -> list[bytes]:
     return refs
 
 
+def _reserve(db: Session, kind: str, count: int, job_id: int) -> list[int]:
+    try:
+        return ai_budget.reserve(db, kind, count, job_id)
+    except ai_budget.BudgetExceeded as e:
+        raise HTTPException(status_code=402, detail=str(e)) from e
+
+
+def _shrink(data: bytes) -> bytes:
+    try:
+        return imaging.shrink(data)
+    except Exception:  # noqa: BLE001 — unreadable here; let the AI try the original
+        return data
+
+
 def _fetch_refs(job: GenerationJob) -> list[bytes]:
     """Re-download the stored reference images for (re)generation."""
     out: list[bytes] = []
@@ -104,7 +123,7 @@ def _fetch_refs(job: GenerationJob) -> list[bytes]:
         try:
             r = httpx.get(url, timeout=30.0)
             r.raise_for_status()
-            out.append(r.content)
+            out.append(_shrink(r.content))
         except Exception:  # noqa: BLE001 — a missing ref just means fewer refs
             pass
     return out
@@ -121,17 +140,18 @@ def _remembered_answers(product: Product, kind: str) -> dict:
 def _describe_into(db: Session, job: GenerationJob, product: Product, refs: list[bytes]) -> None:
     """Run the 'AI looks at the photos' step and store the result on the job."""
     ctx = prompting.context_for(product)
+    held = _reserve(db, "text", 1, job.id)
     try:
-        res = genai.describe(refs, ctx)
+        res = genai.describe([_shrink(b) for b in refs], ctx)
     except genai.GenAIError as e:
-        # Not charged. The owner can still write the description and continue.
+        if not e.maybe_charged:
+            ai_budget.release(db, held)
+        # The owner can still write the description and continue.
         job.last_error = f"Couldn't analyse the photos: {e}"
         kind = prompting.infer_kind(ctx.name, ctx.category)
         job.piece_kind = job.piece_kind or kind
         job.size_answers = job.size_answers or _remembered_answers(product, job.piece_kind)
         return
-    if res["ai"]:
-        ai_budget.record(db, "text", job.id)
     job.last_error = None
     job.piece_kind = res["kind"]
     job.piece_description = res["description"] or job.piece_description
@@ -167,30 +187,36 @@ def _inputs(db: Session, job: GenerationJob, body: GenerateRequest, product: Pro
 
 
 def _make_shot(refs: list[bytes], ctx, key: str, extra: str | None, feedback: str | None, idx: int):
-    """Returns (label, jpeg, source, error). Never raises."""
+    """Returns (label, jpeg|None, source, error, charged). Never raises. A failed
+    shot has no image; the caller decides whether to fall back."""
     label = prompting.SHOTS[key]
     prompt = prompting.build_prompt(ctx, key, extra=extra, feedback=feedback)
-    img, source, err = None, "ai", None
-    if settings.gemini_enabled:
-        try:
-            img = genai.generate_image(refs, prompt)
-        except genai.GenAIError as e:
-            err, source = str(e), "fallback"
-    else:
-        source = "stub"
-    if img is None:
-        img = genai.stub_image(refs, idx)
+    if not settings.gemini_enabled:
+        return label, _own_photo(refs, ctx, key, idx), "stub", None, False
+    try:
+        return label, _stamp(genai.generate_image(refs, prompt), ctx, key), "ai", None, True
+    except genai.GenAIError as e:
+        return label, None, "fallback", str(e), e.maybe_charged
+    except Exception as e:  # noqa: BLE001 — unknown state: keep it counted
+        log.exception("Shot %s failed", key)
+        return label, None, "fallback", f"Unexpected problem ({type(e).__name__})", True
+
+
+def _stamp(img: bytes, ctx, key: str) -> bytes:
     mm = prompting.main_mm(ctx)
-    if img and key == "dimension" and mm:
-        img = imaging.annotate_dimension(img, float(mm))
-    return label, img, source, err
+    return imaging.annotate_dimension(img, float(mm)) if key == "dimension" and mm else img
+
+
+def _own_photo(refs: list[bytes], ctx, key: str, idx: int) -> bytes | None:
+    """The owner's photo, enhanced. One at a time: it is memory-hungry."""
+    with _own_photo_lock:
+        img = genai.stub_image(refs, idx)
+        return _stamp(img, ctx, key) if img else None
 
 
 def _store(db: Session, job: GenerationJob, results) -> list[str]:
     errors: list[str] = []
-    for label, img, source, err in results:
-        if source == "ai":
-            ai_budget.record(db, "image", job.id)
+    for label, img, source, err, _charged in results:
         if err:
             errors.append(f"{label}: {err}")
         if img:
@@ -300,16 +326,31 @@ def generate(job_id: int, body: GenerateRequest, db: Session = Depends(get_db)):
     if not refs:
         raise HTTPException(status_code=409, detail="Reference photos are missing — upload them again")
 
+    extra = job.extra_prompt  # read before the commit: the threads must not touch the session
+    db.commit()  # keep what the owner typed even if generation fails
+    held = _reserve(db, "image", len(keys), job.id)
     with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         results = list(pool.map(
-            lambda ik: _make_shot(refs, ctx, ik[1], job.extra_prompt, None, ik[0]),
+            lambda ik: _make_shot(refs, ctx, ik[1], extra, None, ik[0]),
             enumerate(keys),
         ))
+    ai_budget.release(db, [i for i, r in zip(held, results) if not r[4]])
+
+    if all(r[3] for r in results):
+        # Nothing worked: say why, rather than showing five copies of their photo.
+        raise HTTPException(
+            status_code=502,
+            detail=f"No images were made. {results[0][3]} Your description and sizes are saved.",
+        )
+    results = [
+        r if r[1] else (r[0], _own_photo(refs, ctx, keys[i], i), *r[2:])
+        for i, r in enumerate(results)
+    ]
     errors = _store(db, job, results)
     job.status = "ready"
     job.last_error = (
-        f"{len(errors)} of {len(keys)} shots failed and show your own photo instead "
-        "(not charged). " + " | ".join(errors)
+        f"{len(errors)} of {len(keys)} shots failed and show your own photo instead. "
+        + " | ".join(errors)
     )[:1500] if errors else None
     db.commit()
     return _load_job(db, job.id)
@@ -329,10 +370,14 @@ def regenerate_candidate(cid: int, body: RegenerateRequest, db: Session = Depend
     if not refs:
         raise HTTPException(status_code=409, detail="Reference photos are missing — upload them again")
     ctx = prompting.context_for(product, job.piece_description, job.piece_kind, job.size_answers)
-    result = _make_shot(refs, ctx, key, job.extra_prompt, body.feedback, 0)
+    extra = job.extra_prompt
+    held = _reserve(db, "image", 1, job.id)
+    result = _make_shot(refs, ctx, key, extra, body.feedback, 0)
+    if not result[4]:
+        ai_budget.release(db, held)
     if result[2] == "fallback":
         # Don't add another copy of the owner's photo for a failed redo.
-        raise HTTPException(status_code=502, detail=f"Redo failed (not charged): {result[3]}")
+        raise HTTPException(status_code=502, detail=f"Redo failed: {result[3]}")
     _store(db, job, [result])
     if body.feedback:
         job.feedback = body.feedback
