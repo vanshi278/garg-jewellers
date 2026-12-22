@@ -33,6 +33,7 @@ def public_config():
                 or f"{settings.firebase_project_id}.firebaseapp.com",
                 projectId=settings.firebase_project_id,
                 appId=settings.firebase_app_id,
+                phone=settings.firebase_phone_enabled,
             )
             if settings.firebase_enabled
             else None

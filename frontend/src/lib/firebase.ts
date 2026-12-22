@@ -12,7 +12,8 @@ export function getFirebaseAuth(config: FirebaseWebConfig): Promise<Auth> {
     authPromise = (async () => {
       const { initializeApp, getApps } = await import("firebase/app");
       const { getAuth } = await import("firebase/auth");
-      const app = getApps()[0] ?? initializeApp(config);
+      const { apiKey, authDomain, projectId, appId } = config;
+      const app = getApps()[0] ?? initializeApp({ apiKey, authDomain, projectId, appId });
       const auth = getAuth(app);
       auth.languageCode = "en";
       return auth;

@@ -30,6 +30,7 @@ class FirebaseWebConfig(BaseModel):
     authDomain: str
     projectId: str
     appId: str
+    phone: bool = False  # show "Continue with mobile number"
 
 
 class PublicConfig(BaseModel):

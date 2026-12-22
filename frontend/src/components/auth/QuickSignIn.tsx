@@ -124,18 +124,20 @@ export default function QuickSignIn({ onDone }: { onDone: () => void }) {
             <GoogleLogo className="h-5 w-5" />
             {busy === "google" ? "Opening Google…" : "Continue with Google"}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setMode("phone");
-            }}
-            disabled={busy !== null}
-            className="flex items-center justify-center gap-3 rounded-full border border-line bg-surface px-6 py-3 text-sm font-medium text-ink transition hover:border-brand hover:bg-surface-alt disabled:opacity-60"
-          >
-            <PhoneIcon className="h-5 w-5 text-brand" />
-            Continue with mobile number
-          </button>
+          {cfg.phone && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode("phone");
+              }}
+              disabled={busy !== null}
+              className="flex items-center justify-center gap-3 rounded-full border border-line bg-surface px-6 py-3 text-sm font-medium text-ink transition hover:border-brand hover:bg-surface-alt disabled:opacity-60"
+            >
+              <PhoneIcon className="h-5 w-5 text-brand" />
+              Continue with mobile number
+            </button>
+          )}
         </>
       )}
 

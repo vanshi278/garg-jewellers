@@ -97,6 +97,7 @@ export interface FirebaseWebConfig {
   authDomain: string;
   projectId: string;
   appId: string;
+  phone?: boolean;
 }
 
 export interface PublicConfig {

@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     firebase_api_key: str = ""
     firebase_auth_domain: str = ""
     firebase_app_id: str = ""
+    # SMS OTP costs ~₹6/text after 10 free per day, so it's opt-in.
+    firebase_phone_enabled: bool = False
 
     @property
     def firebase_enabled(self) -> bool:
