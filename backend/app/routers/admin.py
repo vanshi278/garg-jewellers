@@ -2,10 +2,13 @@
 router-level dependency (architecture §4, §10)."""
 from __future__ import annotations
 
+import re
 from decimal import Decimal
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.deps import require_owner
@@ -97,17 +100,74 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
 
 
 # ---- Products ----
+def _slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:200].strip("-")
+
+
+def _slug_for(db: Session, body: ProductCreate) -> str:
+    """The web address to use. One the owner typed must be free; one made from
+    the name gets -2, -3… so two products can share a name."""
+    taken = lambda s: db.scalar(select(Product.id).where(Product.slug == s)) is not None
+    typed = _slugify(body.slug or "")
+    if typed:
+        if taken(typed):
+            raise HTTPException(
+                status_code=409,
+                detail=f"The web address '{typed}' is already used by another product. "
+                "Change it, or leave it blank to get one automatically.",
+            )
+        return typed
+    base = _slugify(body.name) or "product"  # e.g. a name written in Hindi
+    slug, n = base, 2
+    while taken(slug):
+        slug, n = f"{base}-{n}", n + 1
+    return slug
+
+
+def _sku_for(db: Session, raw: str | None) -> str:
+    sku = (raw or "").strip()
+    if not sku:
+        return f"GJ-{uuid4().hex[:8].upper()}"
+    owner = db.scalar(
+        select(Product.name).join(ProductVariant).where(ProductVariant.sku == sku)
+    )
+    if owner is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"SKU '{sku}' is already used by '{owner}'. "
+            "Use a different one, or leave it blank to get one automatically.",
+        )
+    return sku
+
+
+def _commit_unique(db: Session) -> None:
+    """Commit, turning a lost race for a slug/SKU into a readable error."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="That SKU or web address was just taken. Please try again.",
+        )
+
+
 @router.post("/products", response_model=ProductDetail, status_code=201)
 def create_product(body: ProductCreate, db: Session = Depends(get_db)):
     if db.get(Category, body.category_id) is None:
         raise HTTPException(status_code=400, detail="Category not found")
-    if db.scalar(select(Product).where(Product.slug == body.slug)):
-        raise HTTPException(status_code=409, detail="Slug already exists")
+    slug = _slug_for(db, body)
+    variants = [
+        ProductVariant(**{**v.model_dump(), "sku": _sku_for(db, v.sku)}) for v in body.variants
+    ]
+    skus = [v.sku for v in variants]
+    if len(set(skus)) != len(skus):
+        raise HTTPException(status_code=409, detail="Two sizes have the same SKU")
 
     product = Product(
         category_id=body.category_id,
         name=body.name,
-        slug=body.slug,
+        slug=slug,
         description=body.description,
         images=body.images,
         base_price=body.base_price,
@@ -120,10 +180,10 @@ def create_product(body: ProductCreate, db: Session = Depends(get_db)):
         stones=body.stones or [],
         gift_for=body.gift_for or [],
         is_bestseller=bool(body.is_bestseller),
-        variants=[ProductVariant(**v.model_dump()) for v in body.variants],
+        variants=variants,
     )
     db.add(product)
-    db.commit()
+    _commit_unique(db)
     # Reload with relationships for the response.
     return db.scalar(
         select(Product)
@@ -155,11 +215,11 @@ def update_product(product_id: int, body: ProductUpdate, db: Session = Depends(g
 def add_variant(product_id: int, body: VariantCreate, db: Session = Depends(get_db)):
     if db.get(Product, product_id) is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    if db.scalar(select(ProductVariant).where(ProductVariant.sku == body.sku)):
-        raise HTTPException(status_code=409, detail="SKU already exists")
-    variant = ProductVariant(product_id=product_id, **body.model_dump())
+    variant = ProductVariant(
+        product_id=product_id, **{**body.model_dump(), "sku": _sku_for(db, body.sku)}
+    )
     db.add(variant)
-    db.commit()
+    _commit_unique(db)
     db.refresh(variant)
     return variant
 
@@ -170,7 +230,8 @@ def update_variant(variant_id: int, body: VariantUpdate, db: Session = Depends(g
     if variant is None:
         raise HTTPException(status_code=404, detail="Variant not found")
     for field, value in body.model_dump(exclude_unset=True).items():
-        setattr(variant, field, value)
+        if value is not None:  # price, stock and label can't be empty
+            setattr(variant, field, value)
     db.commit()
     db.refresh(variant)
     return variant

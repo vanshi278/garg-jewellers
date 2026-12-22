@@ -32,6 +32,10 @@ class _FacetFields(BaseModel):
         return None if v is None else clean_multi(info.field_name, v)
 
 
+# Prices are Numeric(10, 2); anything larger would be a database error.
+MAX_PRICE = 100_000_000
+
+
 # ---- Categories ----
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
@@ -44,15 +48,16 @@ class CategoryCreate(BaseModel):
 # ---- Variants ----
 class VariantCreate(BaseModel):
     label: str = Field(default="One size", max_length=80)
-    sku: str = Field(min_length=1, max_length=64)
-    weight_grams: Decimal | None = None
-    price: Decimal = Field(gt=0)
+    # Blank => a unique code is generated.
+    sku: str | None = Field(default=None, max_length=64)
+    weight_grams: Decimal | None = Field(default=None, ge=0, lt=10_000)
+    price: Decimal = Field(gt=0, lt=MAX_PRICE)
     stock_qty: int = Field(ge=0, default=0)
 
 
 class VariantUpdate(BaseModel):
     label: str | None = None
-    price: Decimal | None = Field(default=None, gt=0)
+    price: Decimal | None = Field(default=None, gt=0, lt=MAX_PRICE)
     stock_qty: int | None = Field(default=None, ge=0)
 
 
@@ -60,10 +65,11 @@ class VariantUpdate(BaseModel):
 class ProductCreate(_FacetFields):
     category_id: int
     name: str = Field(min_length=1, max_length=200)
-    slug: str = Field(min_length=1, max_length=220)
+    # Web address (/product/<slug>). Blank => made from the name.
+    slug: str | None = Field(default=None, max_length=220)
     description: str | None = None
     images: list[str] = []
-    base_price: Decimal = Field(gt=0)
+    base_price: Decimal = Field(gt=0, lt=MAX_PRICE)
     tryon_size_mm: Decimal | None = Field(default=None, gt=0, le=500)
     variants: list[VariantCreate] = []
 
@@ -73,7 +79,7 @@ class ProductUpdate(_FacetFields):
     description: str | None = None
     category_id: int | None = None
     images: list[str] | None = None
-    base_price: Decimal | None = Field(default=None, gt=0)
+    base_price: Decimal | None = Field(default=None, gt=0, lt=MAX_PRICE)
     tryon_size_mm: Decimal | None = Field(default=None, gt=0, le=500)
     is_active: bool | None = None
 

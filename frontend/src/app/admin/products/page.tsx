@@ -472,20 +472,28 @@ function VariantRow({ variant, token }: { variant: Variant; token: string | null
   const [stock, setStock] = useState(String(variant.stock_qty));
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function save() {
+    setError(null);
+    if (!(parseAmount(price) > 0) || !Number.isInteger(parseAmount(stock))) {
+      setError("Enter numbers only");
+      return;
+    }
     setBusy(true);
     try {
       await api(`/api/admin/variants/${variant.id}`, {
         method: "PATCH",
         token,
         body: JSON.stringify({
-          price: parseFloat(price),
-          stock_qty: parseInt(stock, 10),
+          price: parseAmount(price),
+          stock_qty: parseAmount(stock),
         }),
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Not saved");
     } finally {
       setBusy(false);
     }
@@ -493,7 +501,10 @@ function VariantRow({ variant, token }: { variant: Variant; token: string | null
 
   return (
     <tr className="border-t border-[#2c2015]">
-      <td className="py-2 text-[#f2e8da]">{variant.label}</td>
+      <td className="py-2 text-[#f2e8da]">
+        {variant.label}
+        {error && <span className="block text-xs text-[#e29b84]">{error}</span>}
+      </td>
       <td className="py-2 text-[#a98d68]">{variant.sku}</td>
       <td className="py-2">
         <input
@@ -522,6 +533,16 @@ function VariantRow({ variant, token }: { variant: Variant; token: string | null
   );
 }
 
+/** "15,800" or "₹15800" → 15800; NaN when it isn't a number. */
+function parseAmount(v: string): number {
+  const cleaned = v.replace(/[₹,\s]/g, "");
+  return cleaned === "" ? NaN : Number(cleaned);
+}
+
+function toSlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 function NewProductForm({
   categories,
   token,
@@ -548,19 +569,23 @@ function NewProductForm({
   const [busy, setBusy] = useState(false);
 
   function set(k: keyof typeof f, v: string) {
-    setF((prev) => {
-      const next = { ...prev, [k]: v };
-      // Auto-slug from name.
-      if (k === "name" && !prev.slug) {
-        next.slug = v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      }
-      return next;
-    });
+    setF((prev) => ({ ...prev, [k]: v }));
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const price = parseAmount(f.v_price);
+    const basePrice = f.base_price.trim() ? parseAmount(f.base_price) : price;
+    const stock = parseAmount(f.v_stock);
+    if (!(price > 0) || !(basePrice > 0)) {
+      setError("Please enter prices as numbers, for example 8800.");
+      return;
+    }
+    if (!Number.isInteger(stock) || stock < 0) {
+      setError("Please enter the stock as a whole number, for example 1.");
+      return;
+    }
     setBusy(true);
     try {
       await api("/api/admin/products", {
@@ -569,18 +594,18 @@ function NewProductForm({
         body: JSON.stringify({
           category_id: parseInt(f.category_id, 10),
           name: f.name,
-          slug: f.slug,
+          slug: f.slug.trim() || null, // blank → made from the name
           description: f.description || null,
           images: [],
-          base_price: parseFloat(f.base_price || f.v_price),
+          base_price: basePrice,
           tryon_size_mm: f.tryon_size_mm ? parseFloat(f.tryon_size_mm) : null,
           ...facets,
           variants: [
             {
               label: f.v_label,
-              sku: f.v_sku,
-              price: parseFloat(f.v_price),
-              stock_qty: parseInt(f.v_stock, 10),
+              sku: f.v_sku.trim() || null, // blank → generated
+              price,
+              stock_qty: stock,
             },
           ],
         }),
@@ -615,8 +640,8 @@ function NewProductForm({
           ))}
         </select>
         <input className={input} placeholder="Product name" value={f.name} onChange={(e) => set("name", e.target.value)} required />
-        <input className={input} placeholder="slug" value={f.slug} onChange={(e) => set("slug", e.target.value)} required />
-        <input className={input} placeholder="Base price ₹" value={f.base_price} onChange={(e) => set("base_price", e.target.value)} />
+        <input className={input} placeholder={`Web address (optional): ${toSlug(f.name) || "made from the name"}`} value={f.slug} onChange={(e) => set("slug", e.target.value)} />
+        <input className={input} placeholder="Price shown in shop ₹ (blank = same as below)" value={f.base_price} onChange={(e) => set("base_price", e.target.value)} />
         <input className={input} type="number" placeholder="Try-on size (mm)" value={f.tryon_size_mm} onChange={(e) => set("tryon_size_mm", e.target.value)} />
       </div>
       <textarea className={`${input} mt-3 w-full`} placeholder="Description" rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} />
@@ -629,8 +654,8 @@ function NewProductForm({
       <p className="mt-4 mb-2 text-[0.65rem] uppercase tracking-wide text-[#a98d68]">First variant</p>
       <div className="grid gap-3 md:grid-cols-4">
         <input className={input} placeholder="Label (e.g. Size 12)" value={f.v_label} onChange={(e) => set("v_label", e.target.value)} required />
-        <input className={input} placeholder="SKU" value={f.v_sku} onChange={(e) => set("v_sku", e.target.value)} required />
-        <input className={input} placeholder="Price ₹" value={f.v_price} onChange={(e) => set("v_price", e.target.value)} required />
+        <input className={input} placeholder="SKU / item code (optional)" value={f.v_sku} onChange={(e) => set("v_sku", e.target.value)} />
+        <input className={input} placeholder="Price customer pays ₹" value={f.v_price} onChange={(e) => set("v_price", e.target.value)} required />
         <input className={input} placeholder="Stock" value={f.v_stock} onChange={(e) => set("v_stock", e.target.value)} required />
       </div>
       {error && <p className="mt-3 text-sm text-[#e29b84]">{error}</p>}

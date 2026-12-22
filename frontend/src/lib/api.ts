@@ -12,6 +12,21 @@ export class ApiError extends Error {
   }
 }
 
+/** FastAPI sends a string for our own errors and a list for invalid fields. */
+function readDetail(detail: unknown): string | null {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail
+      .map((d: { loc?: unknown[]; msg?: string }) => {
+        const field = d.loc?.filter((x) => typeof x === "string" && x !== "body").pop();
+        const msg = (d.msg ?? "is not valid").replace(/^Value error, /, "");
+        return field ? `${String(field).replace(/_/g, " ")}: ${msg}` : msg;
+      })
+      .join(". ");
+  }
+  return null;
+}
+
 interface ApiOptions extends RequestInit {
   token?: string | null;
   cartToken?: string | null;
@@ -41,7 +56,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body.detail ?? detail;
+      detail = readDetail(body.detail) ?? detail;
     } catch {
       /* ignore */
     }

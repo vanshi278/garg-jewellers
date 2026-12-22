@@ -1,9 +1,11 @@
 """FastAPI application entrypoint for Garg Jewellers."""
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from sqlalchemy import select
@@ -16,6 +18,9 @@ from app.routers import admin, auth, cart, catalogue, contact, metals, orders, p
 
 # Import models so Base.metadata is fully populated before create_all.
 import app.models  # noqa: F401
+
+
+log = logging.getLogger("garg")
 
 
 def _seed_owner() -> None:
@@ -52,6 +57,21 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.middleware("http")
+async def _readable_errors(request: Request, call_next):
+    """Turn an unexpected crash into a normal JSON 500. Without this the reply
+    skips the CORS headers below and browsers only report "Failed to fetch"."""
+    try:
+        return await call_next(request)
+    except Exception:
+        log.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Something went wrong on our side. Please try again."},
+        )
+
+
+# Added after the handler above so it wraps it: every reply gets CORS headers.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.frontend_origins,

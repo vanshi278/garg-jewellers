@@ -11,7 +11,11 @@ connect_args = (
     {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 )
 
-engine = create_engine(settings.database_url, connect_args=connect_args, echo=False)
+# Neon closes idle connections when it goes to sleep. pre_ping checks a pooled
+# connection before use, so the first request after a quiet spell doesn't fail.
+engine = create_engine(
+    settings.database_url, connect_args=connect_args, echo=False, pool_pre_ping=True
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
