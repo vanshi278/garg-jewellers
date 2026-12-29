@@ -4,7 +4,10 @@ Each shot's prompt is assembled from layers, all driven by the product's own
 data (so a gold-finish temple mangalsutra and a plain silver band each get the
 right instructions):
 
-  1. fidelity     — re-photograph the SAME item, never redesign it
+  0. main photo   — the white packshot is made first; once the owner approves
+                    it, every other shot is made FROM it, so the set matches
+  1. fidelity     — re-photograph the SAME item, never redesign it; clean off
+                    dust and marks; same back and sides in every photo
   2. piece        — what the AI saw in the photos (owner-checked description)
   3. finish/metal — from product.finish (silver / oxidised / gold-tone / …)
   4. stones       — from product.stones
@@ -33,6 +36,7 @@ SHOTS: dict[str, str] = {
     "dimension": "Dimension",
 }
 LABEL_TO_KEY = {v: k for k, v in SHOTS.items()}
+MAIN_SHOT = "white"  # made first; the rest of the set copies the piece from it
 
 
 # ---------------------------------------------------------------- piece kind
@@ -102,8 +106,10 @@ SIZE_QUESTIONS: dict[str, list[dict]] = {
          "unit": "mm", "required": True, "help": "A small stud is ~6–10 mm, a jhumka ~35–60 mm"},
     ],
     "ring": [
-        {"key": "top_mm", "label": "Width of the ring's top / design", "type": "number",
-         "unit": "mm", "required": True},
+        {"key": "top_mm", "label": "Width of the design, measured along the finger",
+         "type": "number", "unit": "mm", "required": True,
+         "help": "How much of the finger's length it covers. A thin band is 2–4 mm, "
+                 "a big statement ring 15–25 mm"},
         {"key": "ring_size", "label": "Ring size (Indian)", "type": "number", "unit": "",
          "required": False, "help": "Optional — e.g. 12"},
     ],
@@ -128,8 +134,8 @@ SIZE_QUESTIONS: dict[str, list[dict]] = {
          "required": True, "help": "Most nose pins are 2–8 mm"},
     ],
     "toe_ring": [
-        {"key": "top_mm", "label": "Width of the top design", "type": "number", "unit": "mm",
-         "required": True},
+        {"key": "top_mm", "label": "Width of the design, measured along the toe",
+         "type": "number", "unit": "mm", "required": True},
     ],
     "other": [
         {"key": "main_mm", "label": "Largest size of the piece", "type": "number", "unit": "mm",
@@ -250,17 +256,111 @@ def main_mm(ctx: PieceContext) -> float | None:
     return mm or ctx.size_mm
 
 
+# How the measurement can be drawn: "height"/"width" = arrow along the piece's
+# own edges, "inner" = arrow across the hole. Other kinds get words only: a
+# chain's length or a pendant inside a whole necklace can't be measured off the
+# picture, and a wrong arrow is worse than none.
+_DIM_AXIS = {"ring": "height", "toe_ring": "height", "earring": "height",
+             "nose_pin": "width", "bangle": "inner"}
+# Kinds whose main photo isn't taken from the angle the arrow needs.
+_DIM_OWN_SHOT = {"ring", "toe_ring", "nose_pin", "bangle"}
+
+# Plain hyphens: the font drawn on photos has no en dash.
+_LENGTH_IN = {"collar": "12-14 in", "choker": "14-16 in", "princess": "17-19 in",
+              "matinee": "20-24 in", "opera": "28-34 in", "rope": "35 in or longer"}
+
+
+def dimension_spec(ctx: PieceContext) -> tuple[str, str | None] | None:
+    """(words, axis) for the dimension photo; axis None = words only.
+    None = nothing to show."""
+    a, kind = ctx.answers, piece_kind(ctx)
+    if kind == "necklace":
+        words = []
+        if _num(a.get("pendant_mm")):
+            words.append(f"Pendant {_num(a['pendant_mm']):g} mm")
+        if a.get("length") in _LENGTH_IN:
+            words.append(f"Length {_LENGTH_IN[a['length']]}")
+        return (" · ".join(words), None) if words else None
+    if kind in ("bracelet", "anklet") and _num(a.get("length_in")):
+        return f"Length {_num(a['length_in']):g} in", None
+    if kind == "bangle" and a.get("bangle_size"):
+        mm = bangle_inner_mm(a["bangle_size"])
+        return (f"Size {a['bangle_size']} · {mm:g} mm inside", "inner") if mm else None
+    answered = {"ring": "top_mm", "toe_ring": "top_mm", "nose_pin": "top_mm",
+                "earring": "drop_mm"}.get(kind)
+    if answered and _num(a.get(answered)):
+        return f"{_num(a[answered]):g} mm", _DIM_AXIS[kind]
+    mm = main_mm(ctx)
+    return (f"{mm:g} mm", None) if mm else None
+
+
+def max_dim_ratio(ctx: PieceContext) -> float | None:
+    """Tallest height/width a correctly angled ring can have. A ring standing up
+    shows its whole height, which is not the width the owner measured."""
+    if piece_kind(ctx) not in ("ring", "toe_ring"):
+        return None
+    mm = _num(ctx.answers.get("top_mm")) or 0
+    return max(0.65, 1.6 * mm / 20)  # a ring is roughly 20 mm across
+
+
+def is_free(ctx: PieceContext, shot: str) -> bool:
+    """The dimension photo can reuse the main photo (no AI call) unless this
+    kind has to be photographed from a special angle."""
+    return shot == "dimension" and piece_kind(ctx) not in _DIM_OWN_SHOT
+
+
 # -------------------------------------------------------------- the layers
 _FIDELITY = (
     "Professional product photography of the EXACT piece of jewellery shown in "
     "the attached reference photo(s) — a re-photographing of the SAME physical "
-    "item, not a new design. Reproduce it with 100% fidelity: identical shape, "
+    "item, not a new design. Reproduce the design with 100% fidelity: identical shape, "
     "silhouette, carving and proportions; the same number, cut, size, colour "
     "and placement of every stone and bead; the same engraving, filigree, "
     "prongs, settings, clasp and chain links. Do NOT add, remove, resize, "
-    "recolour or rearrange any detail, and do not invent parts hidden in the "
-    "reference. Remove any hand, fingers, packaging or cloth that is only "
-    "holding or behind the piece in the reference."
+    "recolour or rearrange any detail. Remove any hand, fingers, packaging or "
+    "cloth that is only holding or behind the piece in the reference."
+)
+
+_CLEAN = (
+    "The references are quick phone photos, so do NOT copy their faults: dust, lint, "
+    "fingerprints, smudges, scratches, debris, stray marks, blur, glare and colour cast "
+    "are not part of the design. Show the same piece freshly cleaned, with crisp edges, "
+    "evenly finished metal and clear stones — clean it, never redesign it."
+)
+
+# The same construction must show in every photo of the set, even where only a
+# little of it is visible.
+_BUILD = {
+    "ring": "the band keeps the same number of separate strands, the same thickness, gaps "
+            "and joins all the way round, including the part seen through or behind the "
+            "front; never merge, split, add or drop a strand",
+    "toe_ring": "the band keeps the same number of strands, thickness and opening all the "
+                "way round, including the part seen behind the front",
+    "earring": "both earrings are identical, with the same hook, post or back as the reference",
+    "necklace": "the same chain type, number of strands, links, bail and clasp along the "
+                "whole length, on both sides",
+    "bangle": "the same profile, thickness, edge and pattern all the way round, inside and out",
+    "bracelet": "the same links, strands and clasp along the whole length",
+    "anklet": "the same links, bells and clasp along the whole length",
+    "nose_pin": "the same stem or wire shape as the reference",
+    "other": "the same construction on every side",
+}
+
+
+def _build_line(kind: str) -> str:
+    return (
+        "This is one photo of a matching set of the same single piece, so its front, sides, "
+        f"back and inside must be built identically in all of them: {_BUILD[kind]}. "
+        "If the references do not show some part, keep that part plain and simple and turn "
+        "the piece so it is not visible; never invent decoration for it."
+    )
+
+
+_FROM_MAIN = (
+    "The image marked MAIN PHOTO is the approved photo of this piece. Copy the piece from it "
+    "exactly — same construction, stones, metal colour and finish, also on the back and "
+    "sides — and change only the scene, camera angle and lighting described below. Use the "
+    "reference photos to check fine details."
 )
 
 # finish -> (metal instruction, finish-specific things to avoid)
@@ -326,7 +426,10 @@ def _size_line(ctx: PieceContext) -> str:
         )
     elif kind in ("bracelet", "anklet") and _num(a.get("length_in")):
         bits.append(f"it is about {_num(a['length_in']):g} inches long")
-    elif kind in ("ring", "nose_pin", "toe_ring") and _num(a.get("top_mm")):
+    elif kind in ("ring", "toe_ring") and _num(a.get("top_mm")):
+        on = "finger" if kind == "ring" else "toe"
+        bits.append(f"the design covers about {_num(a['top_mm']):g} mm of the {on}'s length")
+    elif kind == "nose_pin" and _num(a.get("top_mm")):
         bits.append(f"the top design is about {_num(a['top_mm']):g} mm wide")
     elif _num(a.get("main_mm")):
         bits.append(f"it is about {_num(a['main_mm']):g} mm at its largest")
@@ -341,8 +444,10 @@ def _size_line(ctx: PieceContext) -> str:
 
 # --- packshot arrangement per kind
 _ARRANGE = {
-    "ring": "the ring standing upright at a slight three-quarter angle",
-    "earring": "the pair of earrings side by side, slightly angled, both fully visible",
+    "ring": "the ring standing upright at a slight three-quarter angle, front design towards "
+            "the camera",
+    "earring": "the pair of earrings side by side, upright and level, facing the camera "
+               "straight on, both fully visible from top to bottom",
     "necklace": "the necklace laid flat and symmetrical with the chain arranged in a neat "
                 "curve above the pendant",
     "bangle": "the bangle standing on its edge at a slight angle, showing its outer design",
@@ -355,34 +460,42 @@ _ARRANGE = {
 
 # --- how it is worn (on-model shot)
 _WEAR = {
-    "ring": "worn on the ring finger of {hand}, close crop on the hand",
+    "ring": "worn on the ring finger of {hand}, the hand raised and relaxed in front of the "
+            "upper body, closest to the camera; frame from chin to waist so the outfit is "
+            "clearly seen behind the hand",
     "earring": "worn on the earlobe, model in three-quarter side profile with hair tucked "
-               "behind the ear, crop from eye to shoulder",
-    "bangle": "worn on the wrist of {hand}, relaxed pose, crop on forearm and hand",
-    "bracelet": "worn on the wrist of {hand}, relaxed pose, crop on forearm and hand",
-    "anklet": "worn on the ankle, bare feet resting on a soft surface, crop on lower leg and foot",
-    "nose_pin": "worn on the side of the nostril, close beauty crop of nose, cheek and lips at "
-                "a three-quarter angle",
-    "toe_ring": "worn on the second toe of a bare, well-groomed foot, close crop",
-    "other": "worn naturally in the correct position for this kind of jewellery",
+               "behind the ear; frame from the top of the head to the chest so the neckline "
+               "and shoulders of the outfit are clearly seen",
+    "bangle": "worn on the wrist of {hand}, the arm relaxed in front of the upper body; frame "
+              "from chin to waist so the outfit is clearly seen",
+    "bracelet": "worn on the wrist of {hand}, the arm relaxed in front of the upper body; "
+                "frame from chin to waist so the outfit is clearly seen",
+    "anklet": "worn on the ankle, seated naturally with bare feet on a clean light floor; frame "
+              "from the calf down with the hem of the outfit covering the leg above the ankle",
+    "nose_pin": "worn on the side of the nostril, three-quarter angle portrait; frame from the "
+                "forehead to the shoulders so the neckline of the outfit is seen",
+    "toe_ring": "worn on the second toe of a bare, well-groomed foot on a clean light floor; the "
+                "hem of the outfit falls at the ankle",
+    "other": "worn naturally in the correct position for this kind of jewellery, with the "
+             "outfit clearly seen",
 }
 
 _NECK = {
-    "collar": "worn as a collar necklace (12–14 in) hugging the middle of the neck, crop from "
-              "chin to collarbones",
-    "choker": "worn as a choker (14–16 in) sitting snugly at the base of the neck, crop from "
-              "chin to collarbones",
-    "princess": "worn at princess length (17–19 in), resting on the collarbones, crop from "
-                "chin to upper chest",
+    "collar": "worn as a collar necklace (12–14 in) hugging the middle of the neck, frame from "
+              "chin to mid-chest",
+    "choker": "worn as a choker (14–16 in) sitting snugly at the base of the neck, frame from "
+              "chin to mid-chest",
+    "princess": "worn at princess length (17–19 in), resting on the collarbones, frame from "
+                "chin to mid-chest",
     "matinee": "worn at matinee length (20–24 in), falling to the upper chest just below the "
-               "collarbones, crop from chin to mid-chest",
-    "opera": "worn as a LONG opera-length necklace (28–34 in) — the chains fall well below the "
-             "collarbones and the pendant hangs at or just below bust level; wider crop from "
-             "chin to waist so the full length is visible",
-    "rope": "worn as a very long rope-length necklace (35 in or more) — the chains fall past "
-            "the bust towards the waist; wide crop from chin to hips so the full length is "
-            "visible",
-    None: "worn at its natural length exactly as its chain allows, crop to show the whole piece",
+               "collarbones, over the outfit, frame from chin to waist",
+    "opera": "worn as a LONG opera-length necklace (28–34 in) over the outfit — the chains fall "
+             "well below the collarbones and the pendant hangs at or just below bust level; "
+             "wider frame from chin to waist so the full length is visible",
+    "rope": "worn as a very long rope-length necklace (35 in or more) over the outfit — the "
+            "chains fall past the bust towards the waist; wide frame from chin to hips so the "
+            "full length is visible",
+    None: "worn at its natural length exactly as its chain allows, frame from chin to waist",
 }
 
 
@@ -411,37 +524,44 @@ def _gold_family(ctx: PieceContext) -> bool:
 def _outfit(ctx: PieceContext) -> str:
     occ = set(ctx.occasions)
     if ctx.finish == "oxidised":
-        palette = "indigo, mustard or earthy handloom tones"
+        palette = "off-white, indigo or earthy handloom tones"
     elif _gold_family(ctx):
-        palette = "deep maroon, bottle green or royal blue"
+        palette = "ivory, cream or soft maroon"
     else:
-        palette = "emerald, navy, wine or black so the silver stands out"
+        palette = "soft ivory, beige, dusty rose or pale grey"
 
     if _is_men_only(ctx):
+        who = "an adult Indian man"
         garment = (
-            "a rich silk kurta" if occ & {"wedding", "festive"}
-            else "a crisp plain shirt or cotton kurta"
+            "a full-sleeved silk kurta with a buttoned collar" if occ & {"wedding", "festive"}
+            else "a well-fitted full-sleeved shirt or cotton kurta"
         )
-        return (f"Model: an adult Indian man wearing {garment} in {palette}; "
-                "natural, well-groomed look.")
-
-    who = (
-        "a youthful adult Indian woman in her early twenties"
-        if "girls" in ctx.audience and "women" not in ctx.audience
-        else "an adult Indian woman"
-    )
-    if "wedding" in occ:
-        garment, look = "a silk saree with zari border or a bridal lehenga", "bridal look with soft glam makeup"
-    elif "festive" in occ or {"traditional", "spiritual"} & set(ctx.styles):
-        garment, look = "a festive silk saree or anarkali", "elegant festive look"
-    elif "party" in occ:
-        garment, look = "a chic evening outfit", "polished evening look"
-    elif "office" in occ:
-        garment, look = "an elegant solid-colour kurta or blouse", "minimal, professional makeup"
+        look = "neat, well-groomed look"
     else:
-        garment, look = "a simple soft-toned top or cotton kurta", "fresh, natural makeup"
-    return (f"Model: {who} wearing {garment} in {palette}; {look}; "
-            "natural realistic skin texture.")
+        who = (
+            "a youthful adult Indian woman in her early twenties"
+            if "girls" in ctx.audience and "women" not in ctx.audience
+            else "an adult Indian woman"
+        )
+        if "wedding" in occ:
+            garment, look = ("a silk saree with a full blouse, neatly pleated",
+                             "bridal look with soft glam makeup")
+        elif "festive" in occ or {"traditional", "spiritual"} & set(ctx.styles):
+            garment, look = "a festive silk saree with blouse, or an anarkali", "elegant festive look"
+        elif "party" in occ:
+            garment, look = "an elegant long-sleeved evening dress", "polished evening look"
+        elif "office" in occ:
+            garment, look = "a tailored shirt or elegant plain kurta", "minimal, professional makeup"
+        else:
+            garment, look = "a neat cotton kurta or soft knit top with sleeves", "fresh, natural makeup"
+    return (
+        f"Model: {who}, properly and modestly dressed in a complete, well-fitted outfit — "
+        f"{garment} in {palette}; sleeves, neckline and fabric look real, tidy and ironed; "
+        f"{look}; natural realistic skin, correct hands with five fingers. "
+        "Setting: a real, tidy, softly blurred light interior with cream walls and window "
+        "light. Do NOT use a plain coloured cloth, curtain or solid-colour backdrop, and never "
+        "show a hand or body part without the clothing around it."
+    )
 
 
 def _mood(ctx: PieceContext) -> str:
@@ -450,12 +570,29 @@ def _mood(ctx: PieceContext) -> str:
         return ("on indigo handloom cotton or weathered wood with a little jute, soft "
                 "daylight, earthy boho mood")
     if _gold_family(ctx) or occ & {"wedding", "festive"} or sty & {"traditional", "spiritual"}:
-        return ("on rich deep-maroon or bottle-green silk with soft folds, a few out-of-focus "
+        return ("on rich deep-maroon silk with soft folds, a few out-of-focus "
                 "marigold petals and a small brass diya far in the background, warm golden light")
     if "party" in occ or "statement" in sty:
         return "on dark velvet with subtle out-of-focus sparkle, moody evening light"
     return ("on soft ivory linen or blush satin beside a smooth pebble or small ceramic dish, "
             "airy daylight, clean minimal mood")
+
+
+# --- the exact view the measuring arrow needs
+_LEVEL_BAND = (
+    "the {w} lying flat with the camera exactly level with it, looking straight at the middle "
+    "of the front design: it appears as one horizontal band, its opening is not visible and "
+    "the back is completely hidden behind the front; no tilt, not standing up"
+)
+_FLAT = {
+    **{k: "the piece facing the camera straight on, level, no tilt" for k in KINDS},
+    "ring": _LEVEL_BAND.format(w="ring"),
+    "toe_ring": _LEVEL_BAND.format(w="toe ring"),
+    "nose_pin": "the top design of the nose pin facing the camera straight on, the stem hidden "
+                "behind it",
+    "bangle": "one bangle lying flat, camera directly above it, so it appears as a perfect "
+              "circle with its empty centre visible; no tilt",
+}
 
 
 def _scene(ctx: PieceContext, shot: str) -> str:
@@ -464,7 +601,8 @@ def _scene(ctx: PieceContext, shot: str) -> str:
         return (
             f"Scene: seamless pure-white (#FFFFFF) studio background, {_ARRANGE[kind]}, "
             "soft natural contact shadow and a faint reflection beneath, bright even "
-            "shadowless lighting, straight-on hero angle, clean e-commerce catalogue packshot."
+            "shadowless lighting, clean e-commerce catalogue packshot. The piece fills about "
+            "two thirds of the frame."
         )
     if shot == "lifestyle":
         return (
@@ -482,21 +620,22 @@ def _scene(ctx: PieceContext, shot: str) -> str:
         return (
             f"Scene: the piece {_wear_line(ctx, kind)}. {_outfit(ctx)} Soft natural "
             "light, shallow depth of field, jewellery tack-sharp and the hero of the "
-            "frame; face (if visible) and background softly blurred. Elegant, realistic "
+            "frame; face (if visible) and background softly blurred. Tasteful, realistic "
             "beauty photograph; the piece is shown at true real-life size on the body."
         )
     if shot == "macro":
         return (
-            "Scene: extreme macro close-up of the most detailed part of the piece — "
+            "Scene: extreme macro close-up of the front of the piece, its most detailed part — "
             "texture, carving, engraving, stone facets and settings — soft dramatic side "
             "lighting that brings out the relief, very shallow depth of field, softly "
             "graded dark charcoal background."
         )
     if shot == "dimension":
         return (
-            "Scene: clean pure-white background, top-down flat-lay of the piece centred "
-            "with generous empty margin around it, even lighting. No ruler, no numbers, "
-            "no text — a measurement label is added afterwards."
+            f"Scene: technical catalogue view on a pure-white (#FFFFFF) background, {_FLAT[kind]}. "
+            "The whole piece is visible, centred, with empty margin around it; flat even "
+            "light, NO shadow, NO reflection. No ruler, no arrows, no numbers, no text — the "
+            "measurement is added afterwards."
         )
     return "Scene: clean pure-white studio background, piece centred."
 
@@ -507,14 +646,23 @@ def build_prompt(
     *,
     extra: str | None = None,
     feedback: str | None = None,
+    from_main: bool = False,
 ) -> str:
+    """from_main: the approved main photo is attached and must be copied."""
     metal, avoid_finish = _FINISH.get(ctx.finish, _FINISH[None])
-    parts = [_FIDELITY]
+    parts = [_FIDELITY, _CLEAN, _build_line(piece_kind(ctx))]
+    if from_main:
+        parts.append(_FROM_MAIN)
     if ctx.description:
         parts.append(f"The piece: {ctx.description.strip()}")
     elif ctx.name:
         parts.append(f"The piece is a {ctx.name.strip()}.")
     parts.append(metal)
+    if ctx.finish:
+        parts.append(
+            "This finish was chosen by the owner: follow it even if the name, the description "
+            "or the room light in the photos suggests another colour."
+        )
     stones = _stones_line(ctx)
     if stones:
         parts.append(stones)
@@ -525,6 +673,7 @@ def build_prompt(
     )
     parts.append(
         f"Avoid: changing the design, extra or missing stones or beads, {avoid_finish}, "
+        "a different back or band from the rest of the set, dust, scratches, fingerprints, "
         "duplicated jewellery, props covering the piece, text, logos, watermarks, "
         "warping, distortion, blur."
     )
@@ -539,31 +688,39 @@ def build_prompt(
 
 
 def shots_for(ctx: PieceContext) -> list[str]:
-    """Which shots to generate. The dimension shot is only useful with a real
-    size (we stamp the true mm on it), so skip it otherwise — saves money."""
-    keys = list(SHOTS)
-    if not main_mm(ctx):
-        keys.remove("dimension")
-    return keys
+    """Which shots this piece can have. No dimension photo without a real size."""
+    return [k for k in SHOTS if k != "dimension" or dimension_spec(ctx)]
+
+
+def ai_count(ctx: PieceContext, shots: list[str]) -> int:
+    """How many of these need a paid AI image."""
+    return sum(not is_free(ctx, k) for k in shots)
 
 
 # ------------------------------------------------------- describe step prompt
+SEEN_FINISHES = ("silver", "oxidised", "gold_tone", "rose_gold_tone", "dual_tone")
+
+
 def describe_prompt(ctx: PieceContext) -> str:
     hint = f'The owner calls it "{ctx.name}"' + (
         f" (category: {ctx.category})" if ctx.category else ""
     )
     return (
         "You are preparing a product photoshoot for a jewellery shop. Look carefully "
-        f"at the reference photo(s). {hint}. Return JSON with three keys:\n"
+        f"at the reference photo(s). {hint}. Return JSON with four keys:\n"
         '"kind": exactly one of ' + ", ".join(KINDS) + " — the type of jewellery "
         "(a mangalsutra or pendant counts as necklace).\n"
-        '"description": a factual inventory of the piece for the photographer, max 90 '
+        '"description": a factual inventory of the piece for the photographer, max 120 '
         "words: what it is; main motif(s) and figures; every stone and bead with colour, "
         "shape and approximate count and where they sit; chain type and number of "
-        "strands; clasp if visible; metal colour and finish (polished / matte / antique "
-        "/ oxidised). Describe only the jewellery, not the hand or background. Do not "
-        "guess hidden parts.\n"
+        "strands; clasp if visible; how the sides, back and inside are built, as far as any photo "
+        "shows them (for a ring: how many separate strands the band has and whether they stay "
+        "separate all the way round); metal colour and finish (polished / matte / antique "
+        "/ oxidised). Describe only the jewellery, not the hand or background, and leave out "
+        "dust, scratches and dirt. Do not guess hidden parts.\n"
+        '"finish": the metal colour you actually see, exactly one of ' + ", ".join(SEEN_FINISHES)
+        + ". Allow for warm or cool room light.\n"
         '"hint": "OK" if the photos are enough to recreate the piece faithfully, '
         "otherwise one short sentence naming the extra angle or fix needed (e.g. "
-        '"Add a photo of the back", "The photo is blurry — retake in daylight").'
+        '"Add a photo of the back of the band", "The photo is blurry — retake in daylight").'
     )

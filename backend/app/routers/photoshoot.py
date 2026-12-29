@@ -6,9 +6,12 @@ Flow:
      hint (status "described"). No images yet; costs ~₹0.10.
   2. Owner checks the description, confirms the kind and answers that kind's
      size questions (necklace length, earring drop, bangle size, ...).
-  3. POST /photoshoot/{job}/generate — builds a prompt per shot from the product
-     data + answers (app/services/prompting.py) and generates the set.
-  4. Review: approve (adds to gallery) / redo one shot with a correction.
+  3. POST /photoshoot/{job}/generate — makes ONE main photo (white packshot)
+     from the product data + answers (app/services/prompting.py).
+  4. Owner checks it against the real piece: redo until right.
+  5. POST /photoshoot/{job}/set — makes the other shots the owner ticked, each
+     copied from that main photo, so the back, colour and details match.
+  6. Review: approve (adds to gallery) / redo one shot with a correction.
 
 Every paid call is metered against the monthly rupee budget
 (app/services/ai_budget.py); over budget = HTTP 402 and nothing is sent.
@@ -38,6 +41,7 @@ from app.schemas.photoshoot import (
     PreviewOut,
     RegenerateRequest,
     RejectRequest,
+    SetRequest,
 )
 from app.services import ai_budget, genai, imaging, prompting, storage
 
@@ -116,17 +120,32 @@ def _shrink(data: bytes) -> bytes:
         return data
 
 
+def _fetch(url: str) -> bytes | None:
+    try:
+        r = httpx.get(url, timeout=30.0)
+        r.raise_for_status()
+        return r.content
+    except Exception:  # noqa: BLE001 — the caller decides what a missing photo means
+        return None
+
+
 def _fetch_refs(job: GenerationJob) -> list[bytes]:
     """Re-download the stored reference images for (re)generation."""
-    out: list[bytes] = []
-    for url in job.reference_urls or []:
-        try:
-            r = httpx.get(url, timeout=30.0)
-            r.raise_for_status()
-            out.append(_shrink(r.content))
-        except Exception:  # noqa: BLE001 — a missing ref just means fewer refs
-            pass
-    return out
+    got = (_fetch(url) for url in job.reference_urls or [])
+    return [_shrink(b) for b in got if b]  # a missing ref just means fewer refs
+
+
+def _main_photo(job: GenerationJob) -> GenerationCandidate | None:
+    """The latest main photo the owner approved in this photoshoot."""
+    label = prompting.SHOTS[prompting.MAIN_SHOT]
+    done = [c for c in job.candidates
+            if c.label == label and c.approved and c.source in ("ai", "stub")]
+    return max(done, key=lambda c: c.id, default=None)
+
+
+def _add_to_gallery(product: Product, url: str) -> None:
+    if url not in (product.images or []):
+        product.images = [*(product.images or []), url]
 
 
 def _remembered_answers(product: Product, kind: str) -> dict:
@@ -156,6 +175,7 @@ def _describe_into(db: Session, job: GenerationJob, product: Product, refs: list
     job.piece_kind = res["kind"]
     job.piece_description = res["description"] or job.piece_description
     job.readiness_hint = res["hint"]
+    job.finish_seen = res["finish"]
     job.size_answers = job.size_answers or _remembered_answers(product, res["kind"])
 
 
@@ -186,15 +206,30 @@ def _inputs(db: Session, job: GenerationJob, body: GenerateRequest, product: Pro
     return ctx
 
 
-def _make_shot(refs: list[bytes], ctx, key: str, extra: str | None, feedback: str | None, idx: int):
+def _make_shot(
+    refs: list[bytes], ctx, key: str, extra: str | None, feedback: str | None, idx: int,
+    main: bytes | None = None,
+):
     """Returns (label, jpeg|None, source, error, charged). Never raises. A failed
-    shot has no image; the caller decides whether to fall back."""
+    shot has no image; the caller decides whether to fall back. `main` is the
+    approved main photo every other shot is copied from."""
     label = prompting.SHOTS[key]
-    prompt = prompting.build_prompt(ctx, key, extra=extra, feedback=feedback)
     if not settings.gemini_enabled:
         return label, _own_photo(refs, ctx, key, idx), "stub", None, False
+    if main and prompting.is_free(ctx, key):
+        try:
+            return label, _stamp(main, ctx, key), "ai", None, False
+        except Exception as e:  # noqa: BLE001
+            log.exception("Shot %s failed", key)
+            return label, None, "fallback", f"Unexpected problem ({type(e).__name__})", False
+    prompt = prompting.build_prompt(
+        ctx, key, extra=extra, feedback=feedback, from_main=main is not None
+    )
     try:
-        return label, _stamp(genai.generate_image(refs, prompt), ctx, key), "ai", None, True
+        img = genai.generate_image(refs, prompt, main=main)
+        # Stored at a tenth of the PNG's size: the shop loads much faster.
+        img = _stamp(img, ctx, key) if key == "dimension" else imaging.to_jpeg(img)
+        return label, img, "ai", None, True
     except genai.GenAIError as e:
         return label, None, "fallback", str(e), e.maybe_charged
     except Exception as e:  # noqa: BLE001 — unknown state: keep it counted
@@ -203,8 +238,11 @@ def _make_shot(refs: list[bytes], ctx, key: str, extra: str | None, feedback: st
 
 
 def _stamp(img: bytes, ctx, key: str) -> bytes:
-    mm = prompting.main_mm(ctx)
-    return imaging.annotate_dimension(img, float(mm)) if key == "dimension" and mm else img
+    spec = prompting.dimension_spec(ctx) if key == "dimension" else None
+    if not spec:
+        return img
+    words, axis = spec
+    return imaging.annotate_dimension(img, words, axis, prompting.max_dim_ratio(ctx))
 
 
 def _own_photo(refs: list[bytes], ctx, key: str, idx: int) -> bytes | None:
@@ -243,8 +281,17 @@ def update_budget(body: BudgetUpdate, db: Session = Depends(get_db)):
 
 @router.get("/photoshoot/size-questions")
 def size_questions():
-    """Per-kind size questions + kind labels, for the admin form."""
+    """Per-kind size questions, kind labels and the shots, for the admin form."""
     return {
+        # The shots made from the main photo, and the kinds whose dimension
+        # photo costs nothing because it reuses the main photo.
+        "set_shots": [{"key": k, "label": v} for k, v in prompting.SHOTS.items()
+                      if k != prompting.MAIN_SHOT],
+        "main_label": prompting.SHOTS[prompting.MAIN_SHOT],
+        "free_dimension_kinds": [
+            k for k in prompting.KINDS
+            if prompting.is_free(prompting.PieceContext(kind=k), "dimension")
+        ],
         "kinds": [{"key": k, "label": prompting.KIND_LABELS[k]} for k in prompting.KINDS],
         "questions": prompting.SIZE_QUESTIONS,
     }
@@ -307,37 +354,84 @@ def preview(job_id: int, body: GenerateRequest, db: Session = Depends(get_db)):
     keys = prompting.shots_for(ctx)
     return {
         "shots": [
-            {"label": prompting.SHOTS[k], "prompt": prompting.build_prompt(ctx, k, extra=extra)}
+            {
+                "key": k,
+                "label": prompting.SHOTS[k],
+                "free": prompting.is_free(ctx, k),
+                "prompt": "Made from the main photo: the size is written on it, no AI needed."
+                if prompting.is_free(ctx, k) else prompting.build_prompt(
+                    ctx, k, extra=extra, from_main=k != prompting.MAIN_SHOT),
+            }
             for k in keys
         ],
-        "cost_inr": ai_budget.image_cost() * len(keys) if settings.gemini_enabled else 0,
+        "cost_inr": ai_budget.image_cost() * prompting.ai_count(ctx, keys)
+        if settings.gemini_enabled else 0,
     }
 
 
 @router.post("/photoshoot/{job_id}/generate", response_model=JobOut)
 def generate(job_id: int, body: GenerateRequest, db: Session = Depends(get_db)):
-    """Step 3: generate the set from the owner-checked inputs."""
+    """Step 3: make the main photo from the owner-checked inputs. Only this one,
+    so a wrong detail costs one image instead of a whole mismatched set."""
     job = _job_or_404(db, job_id)
     product = _product_or_404(db, job.product_id)
     ctx = _inputs(db, job, body, product)
-    keys = prompting.shots_for(ctx)
-    _ensure_budget(db, images=len(keys))
+    _run_shots(db, job, ctx, [prompting.MAIN_SHOT], main=None)
+    return _load_job(db, job.id)
+
+
+@router.post("/photoshoot/{job_id}/set", response_model=JobOut)
+def generate_set(job_id: int, body: SetRequest, db: Session = Depends(get_db)):
+    """Step 5: the owner says the main photo is right; make the ticked shots
+    from it. Approves the main photo (adds it to the gallery)."""
+    job = _job_or_404(db, job_id)
+    product = _product_or_404(db, job.product_id)
+    chosen = next((c for c in job.candidates if c.id == body.main_id), None)
+    if (
+        chosen is None
+        or chosen.label != prompting.SHOTS[prompting.MAIN_SHOT]
+        or chosen.source not in ("ai", "stub")
+    ):
+        raise HTTPException(status_code=422, detail="Choose a main photo first")
+    ctx = prompting.context_for(product, job.piece_description, job.piece_kind, job.size_answers)
+    keys = [k for k in prompting.shots_for(ctx)
+            if k in body.shots and k != prompting.MAIN_SHOT]
+    if not keys:
+        raise HTTPException(status_code=422, detail="Tick at least one photo to make")
+    main = _fetch(chosen.url)
+    if main is None:
+        raise HTTPException(
+            status_code=409, detail="Couldn't open the main photo. Please try again."
+        )
+    _ensure_budget(db, images=prompting.ai_count(ctx, keys))
+    chosen.approved = True
+    _add_to_gallery(product, chosen.url)
+    _run_shots(db, job, ctx, keys, main=main)
+    return _load_job(db, job.id)
+
+
+def _run_shots(
+    db: Session, job: GenerationJob, ctx, keys: list[str], *, main: bytes | None
+) -> None:
+    """Make these shots, meter them and store them on the job."""
+    paid = [k for k in keys if not (main and prompting.is_free(ctx, k))]
+    _ensure_budget(db, images=len(paid))
     refs = _fetch_refs(job)
     if not refs:
         raise HTTPException(status_code=409, detail="Reference photos are missing — upload them again")
 
     extra = job.extra_prompt  # read before the commit: the threads must not touch the session
     db.commit()  # keep what the owner typed even if generation fails
-    held = _reserve(db, "image", len(keys), job.id)
+    held = dict(zip(paid, _reserve(db, "image", len(paid), job.id))) if paid else {}
     with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         results = list(pool.map(
-            lambda ik: _make_shot(refs, ctx, ik[1], extra, None, ik[0]),
+            lambda ik: _make_shot(refs, ctx, ik[1], extra, None, ik[0], main),
             enumerate(keys),
         ))
-    ai_budget.release(db, [i for i, r in zip(held, results) if not r[4]])
+    ai_budget.release(db, [held[k] for k, r in zip(keys, results) if k in held and not r[4]])
 
     if all(r[3] for r in results):
-        # Nothing worked: say why, rather than showing five copies of their photo.
+        # Nothing worked: say why, rather than showing copies of their photo.
         raise HTTPException(
             status_code=502,
             detail=f"No images were made. {results[0][3]} Your description and sizes are saved.",
@@ -353,7 +447,6 @@ def generate(job_id: int, body: GenerateRequest, db: Session = Depends(get_db)):
         + " | ".join(errors)
     )[:1500] if errors else None
     db.commit()
-    return _load_job(db, job.id)
 
 
 @router.post("/photoshoot/candidates/{cid}/regenerate", response_model=JobOut)
@@ -364,15 +457,20 @@ def regenerate_candidate(cid: int, body: RegenerateRequest, db: Session = Depend
         raise HTTPException(status_code=404, detail="Candidate not found")
     job = _job_or_404(db, cand.job_id)
     product = _product_or_404(db, job.product_id)
-    key = prompting.LABEL_TO_KEY.get(cand.label, "white")
-    _ensure_budget(db, images=1)
+    key = prompting.LABEL_TO_KEY.get(cand.label, prompting.MAIN_SHOT)
     refs = _fetch_refs(job)
     if not refs:
         raise HTTPException(status_code=409, detail="Reference photos are missing — upload them again")
     ctx = prompting.context_for(product, job.piece_description, job.piece_kind, job.size_answers)
     extra = job.extra_prompt
-    held = _reserve(db, "image", 1, job.id)
-    result = _make_shot(refs, ctx, key, extra, body.feedback, 0)
+    main = None
+    if key != prompting.MAIN_SHOT and (chosen := _main_photo(job)):
+        main = _fetch(chosen.url)
+    free = main is not None and prompting.is_free(ctx, key)
+    if not free:
+        _ensure_budget(db, images=1)
+    held = [] if free else _reserve(db, "image", 1, job.id)
+    result = _make_shot(refs, ctx, key, extra, body.feedback, 0, main)
     if not result[4]:
         ai_budget.release(db, held)
     if result[2] == "fallback":
@@ -394,8 +492,7 @@ def approve(cid: int, db: Session = Depends(get_db)):
     # Add the approved shot to the product's gallery.
     job = _load_job(db, cand.job_id)
     product = db.get(Product, job.product_id)
-    if cand.url not in (product.images or []):
-        product.images = [*(product.images or []), cand.url]
+    _add_to_gallery(product, cand.url)
     db.commit()
     return _load_job(db, cand.job_id)
 

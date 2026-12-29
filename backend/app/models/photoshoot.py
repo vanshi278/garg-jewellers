@@ -42,6 +42,8 @@ class GenerationJob(Base):
     # the owner's answers to that type's size questions.
     piece_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)
     size_answers: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Metal colour the AI saw, to warn when the product's Finish says otherwise.
+    finish_seen: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # Last generation problem, shown to the owner (e.g. "2 shots failed").
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -122,9 +122,9 @@ function VariantEditor({ slug, token }: { slug: string; token: string | null }) 
   return (
     <div className="border-t border-[#3a2b1e] px-4 py-3">
       <ImageManager detail={detail} token={token} onChange={setDetail} />
-      <AttributesEditor key={detail.id} detail={detail} token={token} onChange={setDetail} />
+      <AttributesEditor key={`${detail.id}-${detail.finish}`} detail={detail} token={token} onChange={setDetail} />
       <DescriptionEditor detail={detail} token={token} onChange={setDetail} />
-      <AiPhotoshoot productId={detail.id} token={token} onApproved={reload} />
+      <AiPhotoshoot productId={detail.id} finish={detail.finish} token={token} onApproved={reload} />
       <table className="mt-4 w-full text-sm">
         <thead>
           <tr className="text-left text-[0.65rem] uppercase tracking-wide text-[#a98d68]">
@@ -293,7 +293,7 @@ function ImageManager({
 
 function facetsOf(d: ProductDetail): FacetValues {
   return {
-    finish: d.finish ?? "silver",
+    finish: d.finish ?? "",
     audience: d.audience ?? [],
     occasions: d.occasions ?? [],
     styles: d.styles ?? [],
@@ -340,7 +340,7 @@ function AttributesEditor({
       const updated = await api<ProductDetail>(`/api/admin/products/${detail.id}`, {
         method: "PATCH",
         token,
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, finish: values.finish || null }),
       });
       onChange(updated);
       setSaved(true);
@@ -584,6 +584,10 @@ function NewProductForm({
     }
     if (!Number.isInteger(stock) || stock < 0) {
       setError("Please enter the stock as a whole number, for example 1.");
+      return;
+    }
+    if (!facets.finish) {
+      setError("Please choose the Finish (the colour of the piece). The AI photos follow it.");
       return;
     }
     setBusy(true);

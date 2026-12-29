@@ -14,7 +14,7 @@ export interface FacetValues {
 }
 
 export const EMPTY_FACETS: FacetValues = {
-  finish: "silver",
+  finish: "", // no default: a wrong colour here makes wrong AI photos
   audience: [],
   occasions: [],
   styles: [],

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatPrice } from "@/lib/format";
+import { realPhotos, sized } from "@/lib/images";
 import { HeartIcon } from "./icons";
 import { CategoryIcon } from "./jewelryIcons";
 import { FINISH_SWATCH, optionLabel } from "@/lib/taxonomy";
@@ -19,12 +20,12 @@ function readWishlist(): string[] {
 }
 
 export default function ProductCard({ product }: { product: ProductCardType }) {
-  // Treat seeded placehold.co stand-ins as "no photo" → show a branded card.
-  const realImages = product.images.filter(
-    (u) => u && !u.includes("placehold.co"),
-  );
-  const image = realImages[0];
-  const hoverImage = realImages[1];
+  // No real photo → a branded card. On phones the photos swipe inside the card;
+  // on laptops the second one fades in on hover.
+  const photos = realPhotos(product.images).slice(0, 4);
+  const image = photos[0];
+  const hoverImage = photos[1];
+  const [shown, setShown] = useState(0);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -49,7 +50,7 @@ export default function ProductCard({ product }: { product: ProductCardType }) {
   }
 
   return (
-    <div className="group relative">
+    <div className="reveal group relative">
       <Link
         href={`/product/${product.slug}`}
         className="flex flex-col overflow-hidden rounded-[--radius-card] border border-line bg-surface transition hover:-translate-y-0.5 hover:shadow-md"
@@ -57,22 +58,42 @@ export default function ProductCard({ product }: { product: ProductCardType }) {
         <div className="relative aspect-square overflow-hidden bg-surface-alt">
           {image ? (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={image}
-                alt={product.name}
-                className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${
-                  hoverImage ? "group-hover:opacity-0" : ""
-                }`}
-                loading="lazy"
-              />
+              <div
+                className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [@media(hover:hover)]:overflow-hidden"
+                onScroll={(e) =>
+                  setShown(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))
+                }
+              >
+                {photos.map((url, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={url}
+                    src={sized(url, 600)}
+                    alt={i === 0 ? product.name : ""}
+                    className="h-full w-full flex-shrink-0 snap-center snap-always object-cover transition duration-500 group-hover:scale-105"
+                    loading="lazy"
+                  />
+                ))}
+              </div>
+              {photos.length > 1 && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1 [@media(hover:hover)]:hidden">
+                  {photos.map((u, i) => (
+                    <span
+                      key={u}
+                      className={`h-1.5 rounded-full transition-all ${
+                        i === shown ? "w-4 bg-brand" : "w-1.5 bg-ink/25"
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
               {hoverImage && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={hoverImage}
+                  src={sized(hoverImage, 600)}
                   alt=""
                   aria-hidden
-                  className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 group-hover:opacity-100"
+                  className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition duration-500 group-hover:opacity-100 [@media(hover:hover)]:block"
                   loading="lazy"
                 />
               )}

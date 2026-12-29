@@ -50,6 +50,7 @@ def describe(images: list[bytes], ctx: prompting.PieceContext) -> dict:
             "description": None,
             "hint": None if len(images) >= 2 else
             "Add one more photo from a different angle for a better result.",
+            "finish": None,
             "ai": False,
         }
     body = {
@@ -72,18 +73,26 @@ def describe(images: list[bytes], ctx: prompting.PieceContext) -> dict:
         "kind": kind or guess,
         "description": (data.get("description") or "").strip()[:1200] or None,
         "hint": None if not hint or hint.upper().startswith("OK") else hint[:300],
+        "finish": data.get("finish") if data.get("finish") in prompting.SEEN_FINISHES else None,
         "ai": True,
     }
 
 
 # ---- images -----------------------------------------------------------------
-def generate_image(images: list[bytes], prompt: str, aspect: str = "1:1") -> bytes:
-    """One real Gemini image. Raises GenAIError on failure (caller decides on a
-    labelled fallback and does not charge)."""
+def generate_image(
+    images: list[bytes], prompt: str, aspect: str = "1:1", main: bytes | None = None
+) -> bytes:
+    """One real Gemini image. `main` is the approved main photo the piece must be
+    copied from. Raises GenAIError on failure (caller decides on a labelled
+    fallback and does not charge)."""
     if not settings.gemini_enabled:
         raise GenAIError("AI is off (no Gemini key)")
+    parts: list[dict] = [{"text": prompt}, {"text": "REFERENCE PHOTOS of the real piece:"},
+                         *_parts(images)]
+    if main:
+        parts += [{"text": "MAIN PHOTO (approved):"}, *_parts([main])]
     base = {
-        "contents": [{"parts": [{"text": prompt}, *_parts(images)]}],
+        "contents": [{"parts": parts}],
         "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
     }
     with_aspect = json.loads(json.dumps(base))

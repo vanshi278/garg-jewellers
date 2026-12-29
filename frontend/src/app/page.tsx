@@ -11,6 +11,7 @@ import {
   SectionHead,
   ShopForTiles,
 } from "@/components/shop/Discover";
+import { sized } from "@/lib/images";
 import { shopHref } from "@/lib/taxonomy";
 // import { TryOnIcon } from "@/components/icons"; // Try-On temporarily disabled — needs refining.
 import type { Category, ProductList } from "@/lib/types";
@@ -150,7 +151,7 @@ export default async function HomePage() {
                   {c.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={c.image_url}
+                      src={sized(c.image_url, 300)}
                       alt={c.name}
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
                       loading="lazy"
@@ -172,7 +173,7 @@ export default async function HomePage() {
       </section>
 
       {/* Shop for Women / Men / Girls / Kids */}
-      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+      <section className="reveal mx-auto max-w-6xl px-4 pb-14 md:px-6">
         <SectionHead eyebrow="Made for" title="Shop for" href="/shop" linkLabel="Shop all" />
         <ShopForTiles />
       </section>
@@ -248,7 +249,7 @@ export default async function HomePage() {
       </section>
 
       {/* Shop by finish */}
-      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+      <section className="reveal mx-auto max-w-6xl px-4 pb-14 md:px-6">
         <SectionHead eyebrow="Colour & tone" title="Shop by finish" />
         <FinishSwatches />
       </section>
@@ -266,13 +267,13 @@ export default async function HomePage() {
       )}
 
       {/* Shop by occasion */}
-      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+      <section className="reveal mx-auto max-w-6xl px-4 pb-14 md:px-6">
         <SectionHead eyebrow="Dress the moment" title="Shop by occasion" />
         <OccasionCards />
       </section>
 
       {/* Gift store band */}
-      <section className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
+      <section className="reveal mx-auto max-w-6xl px-4 pb-14 md:px-6">
         <div className="grid gap-4 md:grid-cols-[1.1fr_1fr]">
           <Link
             href="/gifts"
@@ -307,7 +308,7 @@ export default async function HomePage() {
       </section>
 
       {/* Visit-the-showroom CTA band */}
-      <section className="px-4 pb-16 md:px-6">
+      <section className="reveal px-4 pb-16 md:px-6">
         <div
           className="relative mx-auto max-w-6xl overflow-hidden rounded-2xl px-6 py-14 text-center shadow-[var(--shadow-lift)] md:px-10 md:py-20"
           style={{

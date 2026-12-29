@@ -31,6 +31,7 @@ class JobOut(BaseModel):
     piece_description: str | None = None
     piece_kind: str | None = None
     size_answers: dict = {}
+    finish_seen: str | None = None
     last_error: str | None = None
     created_at: datetime
     candidates: list[CandidateOut] = []
@@ -47,6 +48,12 @@ class GenerateRequest(BaseModel):
     piece_kind: str
     size_answers: dict = {}
     extra_prompt: str | None = Field(default=None, max_length=500)
+
+
+class SetRequest(BaseModel):
+    """Make the rest of the set from an approved main photo."""
+    main_id: int
+    shots: list[str] = Field(min_length=1, max_length=8)
 
 
 class RegenerateRequest(BaseModel):
@@ -73,7 +80,9 @@ class BudgetUpdate(BaseModel):
 
 
 class ShotPreview(BaseModel):
+    key: str
     label: str
+    free: bool = False
     prompt: str
 
 

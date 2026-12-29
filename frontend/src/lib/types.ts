@@ -214,6 +214,8 @@ export interface GenJob {
   piece_description?: string | null;
   piece_kind?: string | null;
   size_answers?: Record<string, string | number>;
+  /** Metal colour the AI saw in the photos (a finish key). */
+  finish_seen?: string | null;
   last_error?: string | null;
   created_at: string;
   candidates: GenCandidate[];
@@ -242,10 +244,15 @@ export interface SizeQuestion {
 export interface SizeQuestionConfig {
   kinds: { key: string; label: string }[];
   questions: Record<string, SizeQuestion[]>;
+  /** Shots that are made from the approved main photo. */
+  set_shots?: { key: string; label: string }[];
+  main_label?: string;
+  /** Kinds whose dimension photo reuses the main photo (no AI cost). */
+  free_dimension_kinds?: string[];
 }
 
 export interface PromptPreview {
-  shots: { label: string; prompt: string }[];
+  shots: { key?: string; label: string; free?: boolean; prompt: string }[];
   cost_inr: string | number;
 }
 
