@@ -81,7 +81,7 @@ export default function ProductCard({ product }: { product: ProductCardType }) {
                     <span
                       key={u}
                       className={`h-1.5 rounded-full transition-all ${
-                        i === shown ? "w-4 bg-brand" : "w-1.5 bg-ink/25"
+                        i === shown ? "w-4 bg-brand ring-1 ring-white/70" : "w-1.5 bg-white ring-1 ring-black/25"
                       }`}
                     />
                   ))}

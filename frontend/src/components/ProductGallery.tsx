@@ -205,7 +205,7 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
                 <span
                   key={u}
                   className={`h-1.5 rounded-full shadow-sm transition-all duration-300 ${
-                    i === active ? "w-5 bg-brand" : "w-1.5 bg-ink/30"
+                    i === active ? "w-5 bg-brand ring-1 ring-white/70" : "w-1.5 bg-white ring-1 ring-black/25"
                   }`}
                 />
               ))}
