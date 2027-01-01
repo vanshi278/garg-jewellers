@@ -1,14 +1,6 @@
 // Discovery blocks (GIVA-style): shop by finish / for / occasion / style / budget.
 // Server components — pure links into the filtered /shop listing.
 import Link from "next/link";
-import {
-  AnkletIcon,
-  BraceletIcon,
-  EarringIcon,
-  GemIcon,
-  NecklaceIcon,
-  RingIcon,
-} from "@/components/jewelryIcons";
 import { FACET_BY_KEY, FINISH_SWATCH, PRICE_BANDS, shopHref } from "@/lib/taxonomy";
 
 export function SectionHead({
@@ -56,69 +48,96 @@ export function FinishSwatches() {
   );
 }
 
+/** A photo with its name underneath. */
+export function PhotoTile({
+  href,
+  src,
+  title,
+  line,
+  aspect,
+  className = "",
+  fallback,
+}: {
+  href: string;
+  src?: string;
+  title: string;
+  line?: string;
+  aspect: string;
+  className?: string;
+  fallback?: React.ReactNode;
+}) {
+  return (
+    <Link href={href} className={`group block ${className}`}>
+      <span
+        className={`block overflow-hidden rounded-[--radius-card] bg-surface-alt shadow-[var(--shadow-soft)] ring-1 ring-black/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-lift)] ${aspect}`}
+      >
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+          />
+        ) : (
+          fallback
+        )}
+      </span>
+      <span className="mt-3 block font-display text-lg leading-tight text-ink">{title}</span>
+      {line && <span className="mt-0.5 block text-xs text-ink-soft md:text-sm">{line}</span>}
+    </Link>
+  );
+}
+
 const AUDIENCE_TILES = [
-  { key: "women", label: "Women", line: "Jhumkas, anklets, pendants", Icon: EarringIcon, from: "#f7e3ea", to: "#eac3d2", ink: "#8a2f55" },
-  { key: "men", label: "Men", line: "Kadas, rings, chains", Icon: BraceletIcon, from: "#e3e8f2", to: "#c4cfe3", ink: "#2f4a7a" },
-  { key: "girls", label: "Girls", line: "Dainty, light, everyday", Icon: NecklaceIcon, from: "#fbeedd", to: "#f1d2a9", ink: "#8a5a1d" },
-  { key: "kids", label: "Kids", line: "Safe, lightweight silver", Icon: AnkletIcon, from: "#dff1ea", to: "#bfe3d6", ink: "#1f6f5c" },
+  { key: "women", label: "Women", line: "Jhumkas, anklets, pendants" },
+  { key: "men", label: "Men", line: "Kadas, rings, chains" },
+  { key: "girls", label: "Girls", line: "Dainty, light, everyday" },
+  { key: "kids", label: "Kids", line: "Safe, lightweight silver" },
 ];
 
 /** Shop for Women / Men / Girls / Kids. */
 export function ShopForTiles() {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-      {AUDIENCE_TILES.map(({ key, label, line, Icon, from, to, ink }) => (
-        <Link
+    <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 md:gap-4">
+      {AUDIENCE_TILES.map(({ key, label, line }) => (
+        <PhotoTile
           key={key}
           href={shopHref({ audience: key })}
-          className="group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-[--radius-card] p-4 shadow-[var(--shadow-soft)] ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lift)] md:aspect-[5/4] md:p-5"
-          style={{ background: `radial-gradient(120% 120% at 90% 0%, ${from}, ${to})` }}
-        >
-          <Icon
-            aria-hidden
-            className="absolute -right-2 -top-2 h-24 w-24 opacity-30 transition duration-500 group-hover:rotate-6 group-hover:scale-110 md:h-28 md:w-28"
-            style={{ color: ink }}
-          />
-          <span className="relative font-display text-xl text-ink md:text-2xl">For {label}</span>
-          <span className="relative mt-0.5 text-xs md:text-sm" style={{ color: ink }}>
-            {line}
-          </span>
-        </Link>
+          src={`/photos/for-${key}.webp`}
+          title={`For ${label}`}
+          line={line}
+          aspect="aspect-[5/4]"
+        />
       ))}
     </div>
   );
 }
 
-const OCCASION_STYLE: Record<string, { bg: string; ink: string; line: string; Icon: typeof RingIcon }> = {
-  everyday: { bg: "linear-gradient(140deg,#fdf8f0,#efe3cf)", ink: "#7a5a2e", line: "Light pieces you never take off", Icon: RingIcon },
-  office: { bg: "linear-gradient(140deg,#eef1f5,#d6dde7)", ink: "#34465f", line: "Subtle shine for 9-to-5", Icon: EarringIcon },
-  party: { bg: "linear-gradient(140deg,#f6e6f0,#e0bfd3)", ink: "#7b2f5c", line: "Sparkle after dark", Icon: GemIcon },
-  wedding: { bg: "linear-gradient(140deg,#6d2f4d,#3d1c2d)", ink: "#f3d77f", line: "Bridal & shaadi-season silver", Icon: NecklaceIcon },
-  festive: { bg: "linear-gradient(140deg,#fbe9cf,#e9b97a)", ink: "#7a3f12", line: "Diwali, Teej, Karva Chauth", Icon: AnkletIcon },
+const OCCASION_LINE: Record<string, string> = {
+  everyday: "Light pieces you never take off",
+  office: "Subtle shine for 9-to-5",
+  party: "Sparkle after dark",
+  wedding: "Bridal & shaadi-season silver",
+  festive: "Diwali, Teej, Karva Chauth",
 };
 
 /** Shop by occasion cards. */
 export function OccasionCards() {
   return (
-    <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-5 md:gap-4 md:px-0">
-      {FACET_BY_KEY.occasions.options.map((o) => {
-        const s = OCCASION_STYLE[o.key];
-        const dark = o.key === "wedding";
-        return (
-          <Link
-            key={o.key}
-            href={shopHref({ occasions: o.key })}
-            className="group relative flex h-44 w-40 flex-shrink-0 flex-col justify-end overflow-hidden rounded-[--radius-card] p-4 shadow-[var(--shadow-soft)] ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lift)] md:h-52 md:w-auto"
-            style={{ background: s.bg }}
-          >
-            <s.Icon aria-hidden className="absolute right-3 top-3 h-14 w-14 opacity-40 transition duration-500 group-hover:scale-110" style={{ color: s.ink }} />
-            <span className={`relative font-display text-lg leading-tight ${dark ? "text-surface" : "text-ink"}`}>{o.label}</span>
-            <span className="relative mt-1 text-xs" style={{ color: dark ? "#ecd9b0" : s.ink }}>
-              {s.line}
-            </span>
-          </Link>
-        );
-      })}
+    <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 pt-1 md:mx-0 md:grid md:grid-cols-5 md:gap-4 md:px-0">
+      {FACET_BY_KEY.occasions.options.map((o) => (
+        <PhotoTile
+          key={o.key}
+          href={shopHref({ occasions: o.key })}
+          src={o.key in OCCASION_LINE ? `/photos/${o.key}.webp` : undefined}
+          title={o.label}
+          line={OCCASION_LINE[o.key]}
+          aspect="aspect-[4/5]"
+          className="w-40 flex-shrink-0 md:w-auto"
+        />
+      ))}
     </div>
   );
 }

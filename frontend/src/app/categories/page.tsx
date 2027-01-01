@@ -6,10 +6,12 @@ import {
   BudgetTiles,
   FinishSwatches,
   OccasionCards,
+  PhotoTile,
   SectionHead,
   ShopForTiles,
   StyleChips,
 } from "@/components/shop/Discover";
+import { categoryPhoto } from "@/lib/photos";
 import type { Category } from "@/lib/types";
 
 export const metadata = { title: "Shop · Garg Jewellers" };
@@ -39,45 +41,26 @@ export default async function CategoriesPage() {
 
       <h2 className="mt-9 font-display text-xl text-ink md:text-2xl">Shop by category</h2>
 
-      <div className="mt-7 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5">
+      <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-7 md:grid-cols-4 md:gap-x-5">
         {categories.map((c, i) => {
           const Icon = categoryIcon(c.name);
           const tint = tintFor(i);
           return (
-            <Link
+            <PhotoTile
               key={c.id}
               href={`/category/${c.slug}`}
-              className="group relative flex aspect-[5/4] flex-col justify-end overflow-hidden rounded-[--radius-card] p-5 shadow-[var(--shadow-soft)] ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lift)]"
-              style={{
-                background: `radial-gradient(130% 110% at 85% 0%, ${tint.from} 0%, ${tint.to} 100%)`,
-              }}
-            >
-              {c.image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={c.image_url}
-                  alt=""
-                  aria-hidden
-                  className="absolute inset-0 h-full w-full object-cover opacity-90 transition duration-500 group-hover:scale-105"
-                  loading="lazy"
-                />
-              ) : (
-                <Icon
-                  aria-hidden
-                  className="absolute -right-3 -top-3 h-28 w-28 opacity-30 transition duration-500 group-hover:scale-110 group-hover:opacity-45"
-                  style={{ color: tint.ink }}
-                />
-              )}
-              <div className="relative">
-                <h2 className="font-display text-lg text-ink">{c.name}</h2>
+              src={categoryPhoto(c, 800)}
+              title={c.name}
+              aspect="aspect-square"
+              fallback={
                 <span
-                  className="mt-1 inline-flex items-center gap-1 text-sm font-medium transition group-hover:gap-2"
-                  style={{ color: tint.ink }}
+                  className="flex h-full w-full items-center justify-center"
+                  style={{ background: `radial-gradient(circle at 50% 30%, ${tint.from}, ${tint.to})` }}
                 >
-                  Explore →
+                  <Icon aria-hidden className="h-16 w-16" style={{ color: tint.ink }} />
                 </span>
-              </div>
-            </Link>
+              }
+            />
           );
         })}
       </div>

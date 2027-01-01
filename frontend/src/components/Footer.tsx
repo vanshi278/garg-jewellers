@@ -149,7 +149,7 @@ export default function Footer() {
       {/* Bottom bar */}
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-silver md:flex-row md:px-6">
-          <p>© {year} Garg Jewellers, Jhansi. All rights reserved.</p>
+          <p>© {year} Garg Jewellers, Jhansi. All rights reserved. Category photos are for illustration.</p>
           <p className="flex items-center gap-1.5 text-silver">
             <LockIcon className="h-3.5 w-3.5 text-brand-deep" />
             Secured by Razorpay · UPI · Cards · Netbanking

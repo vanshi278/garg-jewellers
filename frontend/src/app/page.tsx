@@ -11,7 +11,7 @@ import {
   SectionHead,
   ShopForTiles,
 } from "@/components/shop/Discover";
-import { sized } from "@/lib/images";
+import { categoryPhoto } from "@/lib/photos";
 import { shopHref } from "@/lib/taxonomy";
 // import { TryOnIcon } from "@/components/icons"; // Try-On temporarily disabled — needs refining.
 import type { Category, ProductList } from "@/lib/types";
@@ -136,6 +136,7 @@ export default async function HomePage() {
           {categories.map((c, i) => {
             const Icon = categoryIcon(c.name);
             const tint = tintFor(i);
+            const photo = categoryPhoto(c, 400);
             return (
               <Link
                 key={c.id}
@@ -148,11 +149,11 @@ export default async function HomePage() {
                     background: `radial-gradient(circle at 50% 30%, ${tint.from}, ${tint.to})`,
                   }}
                 >
-                  {c.image_url ? (
+                  {photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={sized(c.image_url, 300)}
-                      alt={c.name}
+                      src={photo}
+                      alt=""
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
                       loading="lazy"
                     />
