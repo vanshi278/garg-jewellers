@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import PhotoPicker from "@/components/admin/PhotoPicker";
+import { shrinkPhoto } from "@/lib/upload";
 import { optionLabel } from "@/lib/taxonomy";
 import type {
   AiBudget,
@@ -70,7 +72,7 @@ export default function AiPhotoshoot({
   const [preview, setPreview] = useState<PromptPreview | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const moreRef = useRef<HTMLInputElement>(null);
 
   const showJob = useCallback((j: GenJob | null) => {
@@ -119,21 +121,20 @@ export default function AiPhotoshoot({
   }
 
   function analyse() {
-    const files = fileRef.current?.files;
-    if (!files || files.length === 0) {
+    if (files.length === 0) {
       setError("Choose 1–4 clear photos of the piece first.");
       return;
     }
     run("analyse", async () => {
       const body = new FormData();
-      Array.from(files).forEach((f) => body.append("files", f));
+      for (const f of files) body.append("files", await shrinkPhoto(f));
       const j = await api<GenJob>(`/api/admin/products/${productId}/photoshoot`, {
         method: "POST",
         token,
         body,
       });
       showJob(j);
-      if (fileRef.current) fileRef.current.value = "";
+      setFiles([]);
     });
   }
 
@@ -142,7 +143,7 @@ export default function AiPhotoshoot({
     if (!job || !files || files.length === 0) return;
     run("more", async () => {
       const body = new FormData();
-      Array.from(files).forEach((f) => body.append("files", f));
+      for (const f of Array.from(files)) body.append("files", await shrinkPhoto(f));
       const j = await api<GenJob>(`/api/admin/photoshoot/${job.id}/add-references`, {
         method: "POST",
         token,
@@ -285,14 +286,8 @@ export default function AiPhotoshoot({
         <p className="mb-2 text-xs text-[#a98d68]">
           {job ? "Start again with new photos:" : "Step 1 — add 1–4 clear photos of the piece (different angles help)."}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            className={`${input} file:mr-3 file:rounded file:border-0 file:bg-[#8a5a34] file:px-3 file:py-1 file:text-white`}
-          />
+        <PhotoPicker files={files} onChange={setFiles} max={4} />
+        <div className="mt-3">
           <button
             onClick={analyse}
             disabled={busy !== null}

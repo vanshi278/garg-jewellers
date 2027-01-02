@@ -78,6 +78,27 @@ def describe(images: list[bytes], ctx: prompting.PieceContext) -> dict:
     }
 
 
+def write_text(images: list[bytes], prompt: str) -> str:
+    """Customer-facing copy from photos + a prompt. Raises GenAIError."""
+    if not settings.gemini_enabled:
+        raise GenAIError("AI is off (no Gemini key)")
+    payload = _post(settings.gemini_text_model, {
+        "contents": [{"parts": [{"text": prompt}, *_parts(images)]}],
+        "generationConfig": {
+            "temperature": 0.6,
+            "maxOutputTokens": 1000,
+            # Hidden "thinking" is billed as output; this task doesn't need it.
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
+    })
+    text = (_first_text(payload) or "").strip()
+    stopped = _block_reason(payload)
+    if not text or stopped:
+        raise GenAIError(f"The AI didn't finish writing ({stopped or 'empty answer'})",
+                         maybe_charged=True)
+    return text
+
+
 # ---- images -----------------------------------------------------------------
 def generate_image(
     images: list[bytes], prompt: str, aspect: str = "1:1", main: bytes | None = None

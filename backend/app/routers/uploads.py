@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.deps import require_owner
 from app.database import get_db
 from app.models.catalogue import Product
-from app.schemas.catalogue import ProductDetail
+from app.schemas.admin import AdminProductDetail
 from app.services import imaging, storage
 
 router = APIRouter(
@@ -38,11 +38,11 @@ def _load_detail(db: Session, product_id: int) -> Product:
     )
 
 
-@router.post("/products/{product_id}/images", response_model=ProductDetail)
+@router.post("/products/{product_id}/images", response_model=AdminProductDetail)
 async def upload_image(
     product_id: int,
     file: UploadFile = File(...),
-    expand: bool = True,  # one upload -> enhanced main + zoom + bg variants
+    expand: bool = False,  # True: also add a zoomed and a background copy
     db: Session = Depends(get_db),
 ):
     product = db.get(Product, product_id)
@@ -50,13 +50,13 @@ async def upload_image(
         raise HTTPException(status_code=404, detail="Product not found")
 
     if (file.content_type or "") not in ALLOWED:
-        raise HTTPException(status_code=415, detail="Only JP, PNG or WebP images are allowed")
+        raise HTTPException(status_code=415, detail="Only JPG, PNG or WebP images are allowed")
 
     data = await file.read()
     if len(data) > MAX_BYTES:
         raise HTTPException(status_code=413, detail="Image exceeds 5 MB")
 
-    # Enhance the upload and (by default) expand it into faithful variants.
+    # Enhance the upload (and, if asked, add faithful copies of it).
     try:
         variants = imaging.generate_variants(data)
         if not expand:
@@ -73,7 +73,7 @@ async def upload_image(
     return _load_detail(db, product_id)
 
 
-@router.delete("/products/{product_id}/images", response_model=ProductDetail)
+@router.delete("/products/{product_id}/images", response_model=AdminProductDetail)
 def remove_image(
     product_id: int,
     body: RemoveImageBody,
@@ -83,7 +83,10 @@ def remove_image(
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
 
+    if body.url not in [*(product.images or []), *(product.hidden_images or [])]:
+        raise HTTPException(status_code=404, detail="That photo isn't on this product")
     product.images = [u for u in (product.images or []) if u != body.url]
+    product.hidden_images = [u for u in (product.hidden_images or []) if u != body.url]
     db.commit()
 
     storage.delete(body.url)  # best-effort (local file or Cloudinary asset)

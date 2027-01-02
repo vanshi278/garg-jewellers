@@ -86,7 +86,7 @@ def _serialize(db: Session, cart: Cart) -> CartOut:
                 qty=item.qty,
                 line_total=line_total,
                 stock_qty=variant.stock_qty,
-                in_stock=variant.stock_qty >= item.qty,
+                in_stock=product.is_active and variant.stock_qty >= item.qty,
             )
         )
     lines.sort(key=lambda l: l.item_id)
@@ -115,8 +115,8 @@ def add_item(
     db: Session = Depends(get_db),
 ):
     variant = db.get(ProductVariant, body.variant_id)
-    if variant is None:
-        raise HTTPException(status_code=404, detail="Variant not found")
+    if variant is None or not variant.product.is_active:  # hidden by the owner
+        raise HTTPException(status_code=404, detail="This product isn't available any more")
     if variant.stock_qty <= 0:
         raise HTTPException(status_code=409, detail="Out of stock")
 

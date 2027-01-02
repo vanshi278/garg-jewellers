@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import ProductPurchase from "@/components/ProductPurchase";
 import ProductGallery from "@/components/ProductGallery";
+import CareGuide from "@/components/CareGuide";
 import PincodeCheck from "@/components/PincodeCheck";
 import {
   ShieldCheckIcon,
@@ -34,7 +35,7 @@ export async function generateMetadata({
   const { slug } = await params;
   try {
     const p = await api<ProductDetail>(`/api/products/${slug}`);
-    return { title: `${p.name} · Garg Jewellers`, description: p.description ?? undefined };
+    return { title: `${p.name} · Garg Jewellers`, description: p.description?.replace(/\s+/g, " ").slice(0, 160) };
   } catch {
     return { title: "Product · Garg Jewellers" };
   }
@@ -87,14 +88,16 @@ export default async function ProductPage({
 
           {product.description && (
             <div className="mt-8 border-t border-line pt-6">
-              <h2 className="mb-2 font-display text-lg text-ink">Details</h2>
-              <p className="leading-relaxed text-ink-soft">
+              <h2 className="mb-2 font-display text-lg text-ink">About this piece</h2>
+              <p className="whitespace-pre-line leading-relaxed text-ink-soft">
                 {product.description}
               </p>
             </div>
           )}
 
           <ProductAttributes product={product} />
+
+          <CareGuide finish={product.finish} stones={product.stones ?? []} />
 
           <ul className="mt-6 grid grid-cols-2 gap-3 text-sm text-ink-soft">
             {ASSURANCES.map(({ Icon, text }) => (

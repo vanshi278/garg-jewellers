@@ -57,6 +57,8 @@ class Product(Base):
     metal: Mapped[str] = mapped_column(String(80), default="925 Sterling Silver")
     # List of image URLs; JSON is portable across SQLite and Postgres.
     images: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Photos the owner unticked: kept, but never sent to the shop.
+    hidden_images: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     # Fallback / "from" price shown on listing cards.
     base_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     # Real-world size of the piece in millimetres (longest display dimension).

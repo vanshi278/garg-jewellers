@@ -18,15 +18,18 @@ from app.models.contact import ContactMessage
 from app.models.order import Order, OrderStatus
 from app.schemas.admin import (
     AdminOrderRow,
+    AdminProductDetail,
+    AdminProductRow,
     CategoryCreate,
     DashboardStats,
     OrderStatusUpdate,
+    PhotosUpdate,
     ProductCreate,
     ProductUpdate,
     VariantCreate,
     VariantUpdate,
 )
-from app.schemas.catalogue import CategoryOut, ProductDetail, VariantOut
+from app.schemas.catalogue import CategoryOut, VariantOut
 from app.schemas.contact import ContactOut
 from app.taxonomy import MULTI_FACETS
 
@@ -100,6 +103,9 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
 
 
 # ---- Products ----
+_NEVER_EMPTY = {"name", "category_id", "base_price", "images", "is_bestseller", "is_active"}
+
+
 def _slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:200].strip("-")
 
@@ -152,7 +158,7 @@ def _commit_unique(db: Session) -> None:
         )
 
 
-@router.post("/products", response_model=ProductDetail, status_code=201)
+@router.post("/products", response_model=AdminProductDetail, status_code=201)
 def create_product(body: ProductCreate, db: Session = Depends(get_db)):
     if db.get(Category, body.category_id) is None:
         raise HTTPException(status_code=400, detail="Category not found")
@@ -185,30 +191,63 @@ def create_product(body: ProductCreate, db: Session = Depends(get_db)):
     db.add(product)
     _commit_unique(db)
     # Reload with relationships for the response.
-    return db.scalar(
+    return _detail(db, product.id)
+
+
+def _detail(db: Session, product_id: int) -> Product:
+    product = db.scalar(
         select(Product)
-        .where(Product.id == product.id)
+        .where(Product.id == product_id)
         .options(selectinload(Product.variants), selectinload(Product.category))
     )
-
-
-@router.patch("/products/{product_id}", response_model=ProductDetail)
-def update_product(product_id: int, body: ProductUpdate, db: Session = Depends(get_db)):
-    product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    for field, value in body.model_dump(exclude_unset=True).items():
+    return product
+
+
+@router.get("/products", response_model=list[AdminProductRow])
+def list_all_products(db: Session = Depends(get_db)):
+    """Everything, newest first, including products hidden from the shop."""
+    return db.scalars(
+        select(Product).options(selectinload(Product.variants)).order_by(Product.created_at.desc())
+    ).all()
+
+
+@router.get("/products/{product_id}", response_model=AdminProductDetail)
+def get_product(product_id: int, db: Session = Depends(get_db)):
+    return _detail(db, product_id)
+
+
+@router.patch("/products/{product_id}", response_model=AdminProductDetail)
+def update_product(product_id: int, body: ProductUpdate, db: Session = Depends(get_db)):
+    product = _detail(db, product_id)
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("category_id") and db.get(Category, changes["category_id"]) is None:
+        raise HTTPException(status_code=400, detail="Category not found")
+    for field, value in changes.items():
         if field in MULTI_FACETS and value is None:
             value = []  # an explicit null clears the tags
-        elif field == "is_bestseller" and value is None:
+        elif value is None and field in _NEVER_EMPTY:
             continue
         setattr(product, field, value)
     db.commit()
-    return db.scalar(
-        select(Product)
-        .where(Product.id == product.id)
-        .options(selectinload(Product.variants), selectinload(Product.category))
-    )
+    return _detail(db, product_id)
+
+
+@router.put("/products/{product_id}/photos", response_model=AdminProductDetail)
+def arrange_photos(product_id: int, body: PhotosUpdate, db: Session = Depends(get_db)):
+    """Choose the cover, the order, and which photos customers see."""
+    product = _detail(db, product_id)
+    sent = [*body.shown, *body.hidden]
+    have = {*(product.images or []), *(product.hidden_images or [])}
+    # Must be exactly the photos we hold, so none is lost or added by mistake.
+    if len(set(sent)) != len(sent) or set(sent) != have:
+        raise HTTPException(
+            status_code=409, detail="The photos changed in the meantime. Please reopen this product."
+        )
+    product.images, product.hidden_images = body.shown, body.hidden
+    db.commit()
+    return _detail(db, product_id)
 
 
 @router.post("/products/{product_id}/variants", response_model=VariantOut, status_code=201)

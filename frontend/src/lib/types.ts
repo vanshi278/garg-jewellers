@@ -46,6 +46,17 @@ export interface ProductDetail extends ProductCard, ProductFacets {
   variants: Variant[];
 }
 
+/** What the owner's screens get: also the photos hidden from customers. */
+export interface AdminProduct extends ProductDetail {
+  is_active: boolean;
+  hidden_images: string[];
+}
+
+export interface AdminProductRow extends ProductCard {
+  is_active: boolean;
+  description: string | null;
+}
+
 export interface ProductList {
   items: ProductCard[];
   total: number;

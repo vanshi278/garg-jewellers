@@ -43,7 +43,8 @@ from app.schemas.photoshoot import (
     RejectRequest,
     SetRequest,
 )
-from app.services import ai_budget, genai, imaging, prompting, storage
+from app.schemas.admin import WriteDescription, WrittenDescription
+from app.services import ai_budget, copywriting, genai, imaging, prompting, storage
 
 router = APIRouter(
     prefix="/api/admin",
@@ -106,7 +107,7 @@ async def _read_refs(files: list[UploadFile]) -> list[bytes]:
     return refs
 
 
-def _reserve(db: Session, kind: str, count: int, job_id: int) -> list[int]:
+def _reserve(db: Session, kind: str, count: int, job_id: int | None) -> list[int]:
     try:
         return ai_budget.reserve(db, kind, count, job_id)
     except ai_budget.BudgetExceeded as e:
@@ -144,6 +145,7 @@ def _main_photo(job: GenerationJob) -> GenerationCandidate | None:
 
 
 def _add_to_gallery(product: Product, url: str) -> None:
+    product.hidden_images = [u for u in (product.hidden_images or []) if u != url]
     if url not in (product.images or []):
         product.images = [*(product.images or []), url]
 
@@ -262,6 +264,55 @@ def _store(db: Session, job: GenerationJob, results) -> list[str]:
                 job_id=job.id, label=label, url=storage.save_bytes(img, ".jpg"), source=source,
             ))
     return errors
+
+
+# ----------------------------------------------------------- description
+def _photos_of_real_piece(db: Session, product: Product, limit: int = 3) -> list[str]:
+    """The owner's own photos first; AI pictures only if there is nothing else."""
+    images = [u for u in product.images or [] if "placehold.co" not in u]
+    made = set(db.scalars(
+        select(GenerationCandidate.url).join(GenerationJob)
+        .where(GenerationJob.product_id == product.id)
+    ))
+    own = [u for u in images if u not in made]
+    if not own:
+        refs = db.scalar(
+            select(GenerationJob.reference_urls).where(GenerationJob.product_id == product.id)
+            .order_by(GenerationJob.id.desc()).limit(1)
+        )
+        own = list(refs or [])
+    return (own or images)[:limit]
+
+
+@router.post("/products/{product_id}/write-description", response_model=WrittenDescription)
+def write_description(product_id: int, body: WriteDescription, db: Session = Depends(get_db)):
+    """A full description from the owner's few words and the photos (one text
+    call). Returned for the owner to check; nothing is saved here."""
+    product = _product_or_404(db, product_id)
+    notes = (body.notes or "").strip()
+    if not settings.gemini_enabled:
+        raise HTTPException(status_code=503, detail="AI is off on the server, so please type the description.")
+    urls = _photos_of_real_piece(db, product)
+    if not notes and not urls:
+        raise HTTPException(status_code=422, detail="Add a photo or type a few words first.")
+    _ensure_budget(db, texts=1)
+    photos = []
+    for raw in filter(None, map(_fetch, urls)):
+        try:
+            photos.append(imaging.shrink(raw, 1024))
+        except Exception:  # noqa: BLE001 — skip an unreadable photo
+            log.warning("Unreadable photo on product %s", product_id)
+    if not notes and not photos:
+        raise HTTPException(status_code=502, detail="Couldn't open the photos. Please try again.")
+    prompt = copywriting.prompt(prompting.context_for(product), notes, len(photos))
+    held = _reserve(db, "text", 1, None)
+    try:
+        text = copywriting.tidy(genai.write_text(photos, prompt))
+    except genai.GenAIError as e:
+        if not e.maybe_charged:
+            ai_budget.release(db, held)
+        raise HTTPException(status_code=502, detail=f"Couldn't write the description: {e}") from e
+    return WrittenDescription(description=text)
 
 
 # ---------------------------------------------------------------- budget

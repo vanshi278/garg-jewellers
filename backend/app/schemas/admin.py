@@ -7,6 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.order import OrderStatus
+from app.schemas.catalogue import ProductCard, ProductDetail
 from app.taxonomy import MULTI_FACETS, clean_finish, clean_multi
 
 
@@ -75,13 +76,43 @@ class ProductCreate(_FacetFields):
 
 
 class ProductUpdate(_FacetFields):
-    name: str | None = None
-    description: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
     category_id: int | None = None
     images: list[str] | None = None
     base_price: Decimal | None = Field(default=None, gt=0, lt=MAX_PRICE)
     tryon_size_mm: Decimal | None = Field(default=None, gt=0, le=500)
     is_active: bool | None = None
+
+
+class AdminProductRow(ProductCard):
+    """Owner's list: includes products hidden from the shop."""
+    is_active: bool
+    description: str | None = None
+
+
+class AdminProductDetail(ProductDetail):
+    is_active: bool
+    hidden_images: list[str] = []
+
+    @field_validator("hidden_images", mode="before")
+    @classmethod
+    def _no_null(cls, v):
+        return v or []
+
+
+class PhotosUpdate(BaseModel):
+    """Every photo of the product, split into shown (first = cover) and hidden."""
+    shown: list[str]
+    hidden: list[str] = []
+
+
+class WriteDescription(BaseModel):
+    notes: str | None = Field(default=None, max_length=3000)
+
+
+class WrittenDescription(BaseModel):
+    description: str
 
 
 # ---- Orders (admin view) ----

@@ -3,43 +3,77 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatPrice } from "@/lib/format";
-import CameraCapture from "@/components/CameraCapture";
+import { formatPrice, parseAmount } from "@/lib/format";
 import AiPhotoshoot from "@/components/admin/AiPhotoshoot";
+import DescriptionEditor, { writeDescription } from "@/components/admin/DescriptionEditor";
 import FacetPicker, { EMPTY_FACETS, type FacetValues } from "@/components/admin/FacetPicker";
+import PhotoManager from "@/components/admin/PhotoManager";
+import PhotoPicker from "@/components/admin/PhotoPicker";
+import ProductDetailsEditor from "@/components/admin/ProductDetailsEditor";
+import { realPhotos, sized } from "@/lib/images";
 import { FINISH_SWATCH, optionLabel } from "@/lib/taxonomy";
-import type {
-  Category,
-  ProductCard,
-  ProductDetail,
-  ProductList,
-  Variant,
-} from "@/lib/types";
+import { shrinkPhoto } from "@/lib/upload";
+import type { AdminProduct, AdminProductRow, Category, Variant } from "@/lib/types";
+
+/** Demo products only hold a placehold.co picture, which isn't a photo. */
+const hasPhoto = (p: AdminProductRow) => realPhotos(p.images).length > 0;
+const needsWords = (p: AdminProductRow) =>
+  p.is_active && hasPhoto(p) && (p.description ?? "").length < 200;
 
 export default function AdminProducts() {
   const { token } = useAuth();
-  const [products, setProducts] = useState<ProductCard[]>([]);
+  const [products, setProducts] = useState<AdminProductRow[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    api<ProductList>("/api/products?page_size=100")
-      .then((d) => setProducts(d.items))
-      .catch(() => setProducts([]));
-  }, []);
+    if (!token) return;
+    api<AdminProductRow[]>("/api/admin/products", { token })
+      .then((rows) => {
+        setProducts(rows);
+        setLoadError(null);
+      })
+      .catch((err) => setLoadError(err instanceof Error ? err.message : "Couldn't load the products"));
+  }, [token]);
 
   useEffect(() => {
     refresh();
     api<Category[]>("/api/categories").then(setCategories).catch(() => {});
   }, [refresh]);
 
+  // Keep the list in step with edits made in the open product.
+  const onEdited = useCallback((d: AdminProduct) => {
+    setProducts((rows) =>
+      rows.map((r) =>
+        r.id === d.id
+          ? {
+              ...r,
+              name: d.name,
+              images: d.images,
+              base_price: d.base_price,
+              finish: d.finish,
+              description: d.description,
+              is_active: d.is_active,
+              is_bestseller: d.is_bestseller,
+            }
+          : r,
+      ),
+    );
+  }, []);
+
   return (
     <div>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-[family-name:var(--font-fraunces)] text-2xl">Products</h1>
-          <p className="mt-1 text-sm text-[#a98d68]">{products.length} in catalogue</p>
+          <p className="mt-1 text-sm text-[#a98d68]">
+            {products.filter((p) => p.is_active).length} in the shop
+            {products.some((p) => !p.is_active) &&
+              `, ${products.filter((p) => !p.is_active).length} hidden`}
+          </p>
         </div>
         <button
           onClick={() => setShowNew((s) => !s)}
@@ -49,29 +83,49 @@ export default function AdminProducts() {
         </button>
       </div>
 
+      {loadError && <p className="mt-4 rounded-lg bg-[#3a1f17] p-3 text-sm text-[#f0b29d]">{loadError}</p>}
+      {notice && (
+        <p role="status" className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-[#5a4326] bg-[#2c2015] p-3 text-sm text-[#e9d8bf]">
+          {notice}
+          <button onClick={() => setNotice(null)} aria-label="Dismiss" className="text-[#a98d68]">✕</button>
+        </p>
+      )}
+
       {showNew && (
         <NewProductForm
           categories={categories}
           token={token}
-          onCreated={() => {
+          onCreated={(id, message) => {
             setShowNew(false);
+            setNotice(message);
+            setExpanded(id); // open it, so the owner can check everything
             refresh();
           }}
         />
       )}
 
+      <WriteMissing
+        products={products.filter(needsWords)}
+        token={token}
+        onDone={() => {
+          setExpanded(null);
+          refresh();
+        }}
+      />
+
       <ul className="mt-6 flex flex-col gap-2">
         {products.map((p) => (
           <li key={p.id} className="rounded-xl border border-[#3a2b1e] bg-[#211710]">
             <button
-              onClick={() => setExpanded(expanded === p.slug ? null : p.slug)}
+              onClick={() => setExpanded(expanded === p.id ? null : p.id)}
+              aria-expanded={expanded === p.id}
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
             >
-              <span className="flex items-center gap-3">
-                <span className="h-9 w-9 overflow-hidden rounded bg-[#2c2015]">
+              <span className={`flex items-center gap-3 ${p.is_active ? "" : "opacity-60"}`}>
+                <span className="h-9 w-9 flex-shrink-0 overflow-hidden rounded bg-[#2c2015]">
                   {p.images[0] && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.images[0]} alt="" className="h-full w-full object-cover" />
+                    <img src={sized(p.images[0], 100)} alt="" className="h-full w-full object-cover" />
                   )}
                 </span>
                 <span>
@@ -83,7 +137,7 @@ export default function AdminProducts() {
                       </span>
                     )}
                   </span>
-                  <span className="flex items-center gap-1.5 text-xs text-[#a98d68]">
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-[#a98d68]">
                     {p.finish && (
                       <span
                         className="inline-block h-2.5 w-2.5 rounded-full"
@@ -92,13 +146,15 @@ export default function AdminProducts() {
                       />
                     )}
                     from {formatPrice(p.base_price)} ·{" "}
-                    {p.in_stock ? "in stock" : "sold out"}
+                    {!p.is_active ? "hidden from customers" : p.in_stock ? "in stock" : "sold out"}
                   </span>
                 </span>
               </span>
-              <span className="text-[#a98d68]">{expanded === p.slug ? "−" : "›"}</span>
+              <span className="flex-shrink-0 text-sm text-[#c9ad86]">{expanded === p.id ? "Close" : "Edit ›"}</span>
             </button>
-            {expanded === p.slug && <VariantEditor slug={p.slug} token={token} />}
+            {expanded === p.id && (
+              <ProductEditor id={p.id} categories={categories} token={token} onEdited={onEdited} />
+            )}
           </li>
         ))}
       </ul>
@@ -106,192 +162,155 @@ export default function AdminProducts() {
   );
 }
 
-function VariantEditor({ slug, token }: { slug: string; token: string | null }) {
-  const [detail, setDetail] = useState<ProductDetail | null>(null);
-
-  const reload = useCallback(() => {
-    api<ProductDetail>(`/api/products/${slug}`).then(setDetail).catch(() => {});
-  }, [slug]);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
-
-  if (!detail) return <p className="px-4 pb-4 text-sm text-[#a98d68]">Loading…</p>;
-
-  return (
-    <div className="border-t border-[#3a2b1e] px-4 py-3">
-      <ImageManager detail={detail} token={token} onChange={setDetail} />
-      <AttributesEditor key={`${detail.id}-${detail.finish}`} detail={detail} token={token} onChange={setDetail} />
-      <DescriptionEditor detail={detail} token={token} onChange={setDetail} />
-      <AiPhotoshoot productId={detail.id} finish={detail.finish} token={token} onApproved={reload} />
-      <table className="mt-4 w-full text-sm">
-        <thead>
-          <tr className="text-left text-[0.65rem] uppercase tracking-wide text-[#a98d68]">
-            <th className="pb-2">Variant</th>
-            <th className="pb-2">SKU</th>
-            <th className="pb-2">Price</th>
-            <th className="pb-2">Stock</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.variants.map((v) => (
-            <VariantRow key={v.id} variant={v} token={token} />
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function ImageManager({
-  detail,
+/** One press to write every missing or very short description. */
+function WriteMissing({
+  products,
   token,
-  onChange,
+  onDone,
 }: {
-  detail: ProductDetail;
+  products: AdminProductRow[];
   token: string | null;
-  onChange: (d: ProductDetail) => void;
+  onDone: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(
-    null,
-  );
-  const [showCamera, setShowCamera] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
 
-  // Upload one file, returning the updated product (with the new image appended).
-  const uploadOne = useCallback(
-    async (file: File): Promise<ProductDetail> => {
-      const form = new FormData();
-      form.append("file", file);
-      // No Content-Type header — the browser sets the multipart boundary.
-      return api<ProductDetail>(`/api/admin/products/${detail.id}/images`, {
-        method: "POST",
-        token,
-        body: form,
-      });
-    },
-    [detail.id, token],
-  );
-
-  // Upload many, sequentially, so the images JSON list never races itself.
-  const uploadFiles = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) return;
-      setError(null);
-      setProgress({ done: 0, total: files.length });
-      let latest = detail;
+  async function writeAll() {
+    const todo = products;
+    const cost = (todo.length * 0.25).toFixed(2);
+    if (!window.confirm(`Write and save full descriptions for ${todo.length} products? This uses about ₹${cost} of your AI budget.`)) return;
+    setResult(null);
+    const done: string[] = [];
+    let problem = "";
+    for (const p of todo) {
+      setProgress(`Writing ${done.length + 1} of ${todo.length}: ${p.name}…`);
       try {
-        for (let i = 0; i < files.length; i++) {
-          latest = await uploadOne(files[i]);
-          onChange(latest);
-          setProgress({ done: i + 1, total: files.length });
-        }
+        const description = await writeDescription(p.id, p.description ?? "", token);
+        await api(`/api/admin/products/${p.id}`, {
+          method: "PATCH",
+          token,
+          body: JSON.stringify({ description }),
+        });
+        done.push(p.name.trim());
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Upload failed");
-      } finally {
-        setProgress(null);
+        // Budget, billing or network: the rest would fail the same way.
+        problem = ` Stopped at ${p.name.trim()}: ${err instanceof Error ? err.message : "something went wrong"}`;
+        break;
       }
-    },
-    [detail, onChange, uploadOne],
-  );
-
-  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    void uploadFiles(files);
-    e.target.value = "";
-  }
-
-  async function remove(url: string) {
-    const updated = await api<ProductDetail>(
-      `/api/admin/products/${detail.id}/images`,
-      { method: "DELETE", token, body: JSON.stringify({ url }) },
+    }
+    setProgress(null);
+    setResult(
+      (done.length ? `Written and saved: ${done.join(", ")}. Please open each one and check it.` : "") + problem,
     );
-    onChange(updated);
+    onDone();
   }
 
-  const uploading = progress !== null;
-
+  if (products.length === 0 && !result && !progress) return null;
   return (
-    <div>
-      <div className="mb-2 flex items-center gap-3">
-        <p className="text-[0.65rem] uppercase tracking-wide text-[#a98d68]">
-          Photos ({detail.images.length})
-        </p>
-        {uploading && (
-          <span className="text-[0.65rem] text-[#d9a968]">
-            Uploading {progress!.done}/{progress!.total}…
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {detail.images.map((url, i) => (
-          <div
-            key={url}
-            className="group relative h-16 w-16 overflow-hidden rounded-lg border border-[#3a2b1e] bg-[#2c2015]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt="" className="h-full w-full object-cover" />
-            {i === 0 && (
-              <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-center text-[0.55rem] text-white">
-                cover
-              </span>
-            )}
+    <div className="mt-4 rounded-xl border border-[#5a4326] bg-[#241a12] p-4 text-sm text-[#e9d8bf]">
+      {result && <p role="status" className="mb-2">{result}</p>}
+      {progress ? (
+        <p role="status">{progress}</p>
+      ) : (
+        products.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {products.length} product{products.length === 1 ? " has" : "s have"} no proper description:{" "}
+              <span className="text-[#a98d68]">{products.map((p) => p.name.trim()).join(", ")}</span>
+            </span>
             <button
-              onClick={() => remove(url)}
-              className="absolute right-0.5 top-0.5 hidden h-5 w-5 items-center justify-center rounded-full bg-black/70 text-xs text-white group-hover:flex"
-              aria-label="Remove image"
+              onClick={writeAll}
+              className="rounded-full bg-[#8a5a34] px-4 py-2 text-sm font-medium text-white hover:bg-[#a06a3e]"
             >
-              ×
+              ✨ Write {products.length === 1 ? "it" : `all ${products.length}`} for me
             </button>
           </div>
-        ))}
-
-        {/* Gallery: multiple files at once. */}
-        <label className="grid h-16 w-16 cursor-pointer place-items-center rounded-lg border border-dashed border-[#5a4326] text-center text-[0.6rem] leading-tight text-[#a98d68] hover:border-[#8a5a34]">
-          {uploading ? "…" : "+ Gallery"}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            multiple
-            onChange={onPick}
-            className="hidden"
-          />
-        </label>
-
-        {/* Camera capture. */}
-        <button
-          type="button"
-          onClick={() => setShowCamera(true)}
-          disabled={uploading}
-          className="grid h-16 w-16 place-items-center rounded-lg border border-dashed border-[#5a4326] text-center text-[0.6rem] leading-tight text-[#a98d68] hover:border-[#8a5a34] disabled:opacity-50"
-        >
-          📷 Camera
-        </button>
-      </div>
-
-      <p className="mt-2 text-[0.65rem] text-[#a98d68]">
-        First photo is the cover. Add several from your gallery, or snap one with
-        the camera.
-      </p>
-      {error && <p className="mt-2 text-xs text-[#e29b84]">{error}</p>}
-
-      {showCamera && (
-        <CameraCapture
-          onCapture={(file) => {
-            setShowCamera(false);
-            void uploadFiles([file]);
-          }}
-          onClose={() => setShowCamera(false)}
-        />
+        )
       )}
     </div>
   );
 }
 
-function facetsOf(d: ProductDetail): FacetValues {
+function ProductEditor({
+  id,
+  categories,
+  token,
+  onEdited,
+}: {
+  id: number;
+  categories: Category[];
+  token: string | null;
+  onEdited: (d: AdminProduct) => void;
+}) {
+  const [detail, setDetail] = useState<AdminProduct | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const change = useCallback(
+    (d: AdminProduct) => {
+      setDetail(d);
+      onEdited(d);
+    },
+    [onEdited],
+  );
+
+  const reload = useCallback(() => {
+    api<AdminProduct>(`/api/admin/products/${id}`, { token })
+      .then(change)
+      .catch((err) => setError(err instanceof Error ? err.message : "Couldn't open this product"));
+  }, [id, token, change]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  if (!detail) return <p className="px-4 pb-4 text-sm text-[#a98d68]">{error ?? "Loading…"}</p>;
+
+  return (
+    <div className="border-t border-[#3a2b1e] px-4 py-4">
+      {detail.is_active && (
+        <a
+          href={`/product/${encodeURIComponent(detail.slug)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="mb-3 inline-block text-xs text-[#d9a968] underline"
+        >
+          See it as a customer ↗
+        </a>
+      )}
+      <PhotoManager detail={detail} token={token} onChange={change} />
+      <ProductDetailsEditor
+        key={`details-${detail.tryon_size_mm}`}
+        detail={detail}
+        categories={categories}
+        token={token}
+        onChange={change}
+      />
+      <DescriptionEditor detail={detail} token={token} onChange={change} />
+      <AttributesEditor key={`${detail.id}-${detail.finish}`} detail={detail} token={token} onChange={change} />
+      <AiPhotoshoot productId={detail.id} finish={detail.finish} token={token} onApproved={reload} />
+      <div className="overflow-x-auto">
+        <table className="mt-4 w-full text-sm">
+          <thead>
+            <tr className="text-left text-[0.65rem] uppercase tracking-wide text-[#a98d68]">
+              <th className="pb-2">Size / type</th>
+              <th className="pb-2">SKU</th>
+              <th className="pb-2">Customer pays ₹</th>
+              <th className="pb-2">Stock</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {detail.variants.map((v) => (
+              <VariantRow key={v.id} variant={v} token={token} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function facetsOf(d: AdminProduct): FacetValues {
   return {
     finish: d.finish ?? "",
     audience: d.audience ?? [],
@@ -322,9 +341,9 @@ function AttributesEditor({
   token,
   onChange,
 }: {
-  detail: ProductDetail;
+  detail: AdminProduct;
   token: string | null;
-  onChange: (d: ProductDetail) => void;
+  onChange: (d: AdminProduct) => void;
 }) {
   const [values, setValues] = useState<FacetValues>(() => facetsOf(detail));
   const [busy, setBusy] = useState(false);
@@ -337,7 +356,7 @@ function AttributesEditor({
     setBusy(true);
     setError(null);
     try {
-      const updated = await api<ProductDetail>(`/api/admin/products/${detail.id}`, {
+      const updated = await api<AdminProduct>(`/api/admin/products/${detail.id}`, {
         method: "PATCH",
         token,
         body: JSON.stringify({ ...values, finish: values.finish || null }),
@@ -382,92 +401,8 @@ function AttributesEditor({
   );
 }
 
-function DescriptionEditor({
-  detail,
-  token,
-  onChange,
-}: {
-  detail: ProductDetail;
-  token: string | null;
-  onChange: (d: ProductDetail) => void;
-}) {
-  const [text, setText] = useState(detail.description ?? "");
-  const [size, setSize] = useState(detail.tryon_size_mm ?? "");
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const dirty =
-    text !== (detail.description ?? "") || size !== (detail.tryon_size_mm ?? "");
-
-  async function save() {
-    setBusy(true);
-    try {
-      const updated = await api<ProductDetail>(
-        `/api/admin/products/${detail.id}`,
-        {
-          method: "PATCH",
-          token,
-          body: JSON.stringify({
-            description: text,
-            tryon_size_mm: size === "" ? null : parseFloat(size),
-          }),
-        },
-      );
-      onChange(updated);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="mt-4">
-      <div className="mb-3">
-        <p className="mb-2 text-[0.65rem] uppercase tracking-wide text-[#a98d68]">
-          Try-on size (mm)
-        </p>
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            value={size}
-            onChange={(e) => setSize(e.target.value)}
-            placeholder="e.g. 35"
-            min={1}
-            max={500}
-            className="w-28 rounded-lg border border-[#3a2b1e] bg-[#2c2015] px-3 py-2 text-sm text-[#f2e8da] outline-none focus:border-[#8a5a34]"
-          />
-          <span className="text-[0.7rem] text-[#a98d68]">
-            Real size of the piece — used to show it life-size in virtual try-on.
-          </span>
-        </div>
-      </div>
-      <p className="mb-2 text-[0.65rem] uppercase tracking-wide text-[#a98d68]">
-        Description
-      </p>
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={3}
-        placeholder="Describe this piece — metal, finish, sizing, occasion…"
-        className="w-full rounded-lg border border-[#3a2b1e] bg-[#2c2015] px-3 py-2 text-sm text-[#f2e8da] outline-none focus:border-[#8a5a34]"
-      />
-      <div className="mt-2 flex items-center gap-3">
-        <button
-          onClick={save}
-          disabled={!dirty || busy}
-          className="rounded-full bg-[#8a5a34] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#a06a3e] disabled:opacity-40"
-        >
-          {saved ? "Saved ✓" : busy ? "Saving…" : "Save details"}
-        </button>
-        {dirty && !busy && (
-          <span className="text-[0.65rem] text-[#a98d68]">Unsaved changes</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function VariantRow({ variant, token }: { variant: Variant; token: string | null }) {
+  const [label, setLabel] = useState(variant.label);
   const [price, setPrice] = useState(variant.price);
   const [stock, setStock] = useState(String(variant.stock_qty));
   const [saved, setSaved] = useState(false);
@@ -486,6 +421,7 @@ function VariantRow({ variant, token }: { variant: Variant; token: string | null
         method: "PATCH",
         token,
         body: JSON.stringify({
+          label: label.trim() || variant.label,
           price: parseAmount(price),
           stock_qty: parseAmount(stock),
         }),
@@ -502,7 +438,13 @@ function VariantRow({ variant, token }: { variant: Variant; token: string | null
   return (
     <tr className="border-t border-[#2c2015]">
       <td className="py-2 text-[#f2e8da]">
-        {variant.label}
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          maxLength={80}
+          aria-label="Size or type"
+          className="w-24 rounded border border-[#3a2b1e] bg-[#2c2015] px-2 py-1 text-[#f2e8da]"
+        />
         {error && <span className="block text-xs text-[#e29b84]">{error}</span>}
       </td>
       <td className="py-2 text-[#a98d68]">{variant.sku}</td>
@@ -533,12 +475,6 @@ function VariantRow({ variant, token }: { variant: Variant; token: string | null
   );
 }
 
-/** "15,800" or "₹15800" → 15800; NaN when it isn't a number. */
-function parseAmount(v: string): number {
-  const cleaned = v.replace(/[₹,\s]/g, "");
-  return cleaned === "" ? NaN : Number(cleaned);
-}
-
 function toSlug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
@@ -550,7 +486,7 @@ function NewProductForm({
 }: {
   categories: Category[];
   token: string | null;
-  onCreated: () => void;
+  onCreated: (id: number, message: string | null) => void;
 }) {
   const [f, setF] = useState({
     category_id: "",
@@ -565,8 +501,10 @@ function NewProductForm({
     v_stock: "1",
   });
   const [facets, setFacets] = useState<FacetValues>(EMPTY_FACETS);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [autoWrite, setAutoWrite] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
   function set(k: keyof typeof f, v: string) {
     setF((prev) => ({ ...prev, [k]: v }));
@@ -590,9 +528,10 @@ function NewProductForm({
       setError("Please choose the Finish (the colour of the piece). The AI photos follow it.");
       return;
     }
-    setBusy(true);
+    setBusy("Creating…");
+    let id: number;
     try {
-      await api("/api/admin/products", {
+      const made = await api<AdminProduct>("/api/admin/products", {
         method: "POST",
         token,
         body: JSON.stringify({
@@ -614,11 +553,52 @@ function NewProductForm({
           ],
         }),
       });
-      onCreated();
+      id = made.id;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create");
-      setBusy(false);
+      setBusy(null);
+      return;
     }
+    // The product exists now, so a problem below is a note, not a failure.
+    const why = (err: unknown) => (err instanceof Error ? err.message : "please try again");
+    const problems: string[] = [];
+    let uploaded = 0;
+    try {
+      for (const file of photos) {
+        setBusy(`Uploading photo ${uploaded + 1} of ${photos.length}…`);
+        const form = new FormData();
+        form.append("file", await shrinkPhoto(file));
+        await api(`/api/admin/products/${id}/images`, { method: "POST", token, body: form });
+        uploaded++;
+      }
+    } catch (err) {
+      problems.push(`Only ${uploaded} of ${photos.length} photos were uploaded (${why(err)}). Add the rest below.`);
+    }
+    let wrote = false;
+    if (autoWrite && (uploaded > 0 || f.description.trim())) {
+      try {
+        setBusy("Writing the description…");
+        const description = await writeDescription(id, f.description, token);
+        await api(`/api/admin/products/${id}`, {
+          method: "PATCH",
+          token,
+          body: JSON.stringify({ description }),
+        });
+        wrote = true;
+      } catch (err) {
+        problems.push(`The full description wasn't written: ${why(err)}`);
+      }
+    }
+    onCreated(
+      id,
+      [
+        `${f.name.trim()} is created.`,
+        wrote && "Its description was written by AI, so please read it once below.",
+        ...problems,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
   }
 
   const input =
@@ -629,6 +609,11 @@ function NewProductForm({
       onSubmit={submit}
       className="mt-4 rounded-xl border border-[#3a2b1e] bg-[#211710] p-4"
     >
+      <p className="mb-2 text-[0.7rem] uppercase tracking-wide text-[#d9a968]">Photos</p>
+      <PhotoPicker files={photos} onChange={setPhotos} cover />
+      <p className="mb-4 mt-2 text-xs text-[#a98d68]">
+        Choose several from your gallery, or take several with the camera.
+      </p>
       <div className="grid gap-3 md:grid-cols-2">
         <select
           value={f.category_id}
@@ -648,7 +633,16 @@ function NewProductForm({
         <input className={input} placeholder="Price shown in shop ₹ (blank = same as below)" value={f.base_price} onChange={(e) => set("base_price", e.target.value)} />
         <input className={input} type="number" placeholder="Try-on size (mm)" value={f.tryon_size_mm} onChange={(e) => set("tryon_size_mm", e.target.value)} />
       </div>
-      <textarea className={`${input} mt-3 w-full`} placeholder="Description" rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} />
+      <textarea className={`${input} mt-3 w-full`} placeholder="Describe it in 2–3 words, Hindi or English. e.g. phool wale tops, beech mein moti" rows={2} maxLength={3000} value={f.description} onChange={(e) => set("description", e.target.value)} />
+      <label className="mt-2 flex items-start gap-2 text-sm text-[#e9d8bf]">
+        <input
+          type="checkbox"
+          checked={autoWrite}
+          onChange={(e) => setAutoWrite(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-[#d9a968]"
+        />
+        ✨ Turn my words and photos into a full description (about ₹0.25)
+      </label>
       <p className="mt-4 mb-2 text-[0.7rem] uppercase tracking-wide text-[#d9a968]">
         Attributes &amp; filters
       </p>
@@ -665,10 +659,10 @@ function NewProductForm({
       {error && <p className="mt-3 text-sm text-[#e29b84]">{error}</p>}
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy !== null}
         className="mt-4 rounded-full bg-[#8a5a34] px-5 py-2 text-sm font-medium text-white hover:bg-[#a06a3e] disabled:opacity-50"
       >
-        {busy ? "Creating…" : "Create product"}
+        {busy ?? "Create product"}
       </button>
     </form>
   );

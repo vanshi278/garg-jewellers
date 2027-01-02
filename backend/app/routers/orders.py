@@ -69,6 +69,11 @@ def checkout(
     order_items: list[OrderItem] = []
     for item in cart.items:
         variant: ProductVariant = item.variant
+        if not variant.product.is_active:  # hidden by the owner since it was added
+            raise HTTPException(
+                status_code=409,
+                detail=f"{variant.product.name} isn't available any more. Please remove it from your cart.",
+            )
         if variant.stock_qty < item.qty:
             raise HTTPException(
                 status_code=409,
